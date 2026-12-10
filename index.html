@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="hu">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no"
+    />
+    <meta name="theme-color" content="#08080a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Szentóra" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <title>Szentóra</title>
+  </head>
+  <body>
+    <main id="app">
+      <section id="clock-screen" aria-label="Óra">
+        <h1 id="clock">--:--</h1>
+        <p id="date"></p>
+        <p class="note">Váz: a napi olvasmányok, a fényerő és a szentségimádás még nincs bekötve.</p>
+      </section>
+
+      <!-- ADR-0001: the second screen; it becomes reachable with the gesture work. -->
+      <section id="adoration-screen" aria-label="Élő szentségimádás" hidden>
+        <p class="note">Élő szentségimádás — bekötésre vár.</p>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,68 @@
+:root {
+  color-scheme: dark;
+  --bg: #08080a;
+  --ink: #f2ece1;
+  --muted: #8f887c;
+  --quiet: #6b655c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#app {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
+  text-align: center;
+}
+
+#clock-screen {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+}
+
+#clock {
+  margin: 0;
+  font-size: clamp(4rem, 30vw, 12rem);
+  font-weight: 200;
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+#date {
+  margin: 0;
+  font-size: clamp(0.85rem, 3.4vw, 1.05rem);
+  color: var(--muted);
+}
+
+.note {
+  margin: 0;
+  max-width: 20rem;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--quiet);
+}
+
+[hidden] {
+  display: none !important;
+}
