@@ -16,7 +16,8 @@ built. Today it paints the time and nothing else.
 | Clock (opens here)     | `HH:MM`, the long Hungarian date, the liturgical colour, the day's readings as references |
 | Adoration (swipe left) | The EWTN live adoration embed, full screen, with the time laid over its top band          |
 
-Pull down to dim, double tap for near-black, swipe left for the feed; the app keeps the screen awake.
+Pull down to dim, double tap for the night step, swipe left for the feed; the app keeps the screen
+awake. Settings are one long press away: hold the date and the night step is a slider, 0.6 by default.
 
 ## What exists in this stub
 
