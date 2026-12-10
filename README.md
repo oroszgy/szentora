@@ -4,17 +4,17 @@ A prayer clock for the iPhone, installable from the browser, hosted on GitHub Pa
 fullscreen clock app used for prayer: the time, the day's Catholic reading references, and one swipe
 away the EWTN live adoration feed.
 
-*Szentóra — szentóra, the holy hour of adoration.*
+_Szentóra — szentóra, the holy hour of adoration._
 
 **Status: stub.** The scaffolding is here and the decisions are recorded; the app itself is yet to be
 built. Today it paints the time and nothing else.
 
 ## The intended app
 
-| Screen | Content |
-| --- | --- |
-| Clock (opens here) | `HH:MM`, the long Hungarian date, the liturgical colour, the day's readings as references |
-| Adoration (swipe left) | The EWTN live adoration embed with a slim time header |
+| Screen                 | Content                                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| Clock (opens here)     | `HH:MM`, the long Hungarian date, the liturgical colour, the day's readings as references |
+| Adoration (swipe left) | The EWTN live adoration embed, full screen, with the time laid over its top band          |
 
 Pull down to dim, double tap for near-black, swipe left for the feed; the app keeps the screen awake.
 

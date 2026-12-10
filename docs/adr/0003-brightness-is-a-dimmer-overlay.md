@@ -25,4 +25,6 @@ system brightness on iOS. The only honest approximation is a black veil painted 
 - Dimming does not save battery, and in direct sunlight it cannot match the system brightness slide.
   That is a platform limit, not a bug to fix.
 - Because the veil never receives touches, the YouTube iframe underneath keeps working.
+- The drag that changes the level exists on the clock screen only: over the feed the iframe owns every
+  touch (ADR-0005). The level set on the clock is what the feed is dimmed with.
 - The remembered level applies at launch; a user who left the app dark returns to a dark app.

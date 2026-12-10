@@ -16,13 +16,16 @@ navigation for content that is four short lines.
 ## Decision
 
 One page, two full-screen sections in a horizontal track. Swiping left moves to the adoration screen,
-swiping right (or the back control) returns. The readings sit under the clock, never on their own
-screen. The app opens on the clock and remembers only the dim level.
+swiping right (on the clock) or the back control (on the feed) returns. The readings sit under the
+clock, never on their own screen. The app opens on the clock and remembers only the dim level.
 
 ## Consequences
 
 - The horizontal axis means "which job am I doing", the vertical axis means "how bright"; no gesture
   is overloaded.
+- The return swipe exists on the clock side of the track only: the full-bleed feed owns its touches
+  (ADR-0005), so coming back from the feed is the floating back control, not a swipe. The two screens
+  are therefore not perfectly symmetric, and the back control has to be visible without a gesture.
 - The adoration iframe can stay mounted while the clock is shown, at the cost of a background stream.
   It is mounted on first visit and kept, so returning is instant.
 - Deep links to the adoration screen do not exist; the clock is always the entry point. If a launch

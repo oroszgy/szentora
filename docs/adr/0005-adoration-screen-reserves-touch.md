@@ -1,7 +1,8 @@
-# 0005 — The adoration screen reserves touch for its own chrome
+# 0005 — The adoration screen is the feed, full screen, with the time laid over it
 
-- **Status:** accepted (no gesture layer, one feed, quiet fallback); provisional (the inset layout)
+- **Status:** accepted
 - **Date:** 2026-12-10
+- **Decided by:** prototype `prototype/adoration-layout`, variant D (full bleed)
 
 ## Context
 
@@ -10,22 +11,37 @@ gesture layer above the video (gestures everywhere, YouTube's controls unreachab
 iframe interactive (YouTube works, the app's gestures need their own space). The user chose the
 second.
 
-That choice has a layout cost. There is no "full-bleed video with gestures" version of it.
+That choice leaves one question open — how much of the screen the feed gets. The stub shipped the
+inset reading: header band, video card, footer band. A prototype settled it: the feed takes the whole
+screen and the app's chrome is laid over it, because the interface of a 16:9 embed on a tall phone is
+already mostly black bands, and those bands are the natural home for the time.
 
 ## Decision
 
-- The adoration screen is three bands: a slim header with the time and date, the video block filling
-  the middle, and a footer with the back control. Gestures and the back control live in the bands.
-- One feed, hardcoded: EWTN Live Eucharistic Adoration (`GBns1m4S1Xk`), loaded as a YouTube embed on
-  first visit and kept mounted.
+- The adoration screen is the iframe, filling the viewport edge to edge, under the status bar and over
+  the home indicator. YouTube letterboxes its 16:9 picture, so on a 19.5:9 phone the picture is a band
+  with black above and below.
+- The clock sits in the top band: the time, the Hungarian date under it, `pointer-events: none`, above
+  the iframe, on a soft scrim.
+- The back control is the screen's only app-owned target: a floating `← óra` circle, bottom left, above
+  the iframe.
+- No gesture layer and no app gestures on this screen. The swipe back and the pull-down dim exist on
+  the clock screen; the dim level set there is what the feed is dimmed with.
+- One feed, hardcoded: EWTN Live Eucharistic Adoration (`GBns1m4S1Xk`), mounted on first visit and kept
+  mounted so returning is instant.
 - Autoplay is muted (`mute=1&playsinline=1`), because iOS blocks sound on autoplay; sound is a
   deliberate tap on YouTube's own speaker. No proxying, no custom player.
-- Offline, the screen shows a quiet line and a link to the video on YouTube. When the network
-  returns, the embed is mounted again.
+- Offline, the screen shows a quiet line and a link to the video on YouTube. When the network returns,
+  the embed is mounted again.
 
 ## Consequences
 
-- YouTube's chrome (title, logo, pause, quality) keeps working; we cannot style or hide it.
-- The video is inset rather than edge-to-edge. It never overlaps the time or the safe areas.
-- A stream that ends or an embed YouTube refuses cannot be detected from outside the iframe: the
-  link out is the only remedy. This is the accepted cost of not owning the player.
+- YouTube's chrome (title, logo, pause, quality) keeps working, and it fades out during playback. When
+  it returns — a tap on the feed — it sits over the time for a few seconds. There is no way to hide it
+  from outside the iframe; the overlap is accepted.
+- The picture is as large as 16:9 allows in a tall viewport. Going edge-to-edge buys the arrangement,
+  not a bigger picture: the letterbox bands are where the clock and the back control live.
+- The feed owns every touch except the back control, so "swipe right to go back" is not available while
+  the feed is up. The back control is the way out, and it must stay findable without a gesture.
+- A stream that ends, or an embed YouTube refuses, cannot be detected from outside the iframe: the link
+  out is the only remedy. This is the accepted cost of not owning the player.
