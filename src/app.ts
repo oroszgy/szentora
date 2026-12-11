@@ -1,11 +1,14 @@
 import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
+import { colorToken, normalizeDay, readingsUrl, type Day } from "./lib/readings";
 import * as settings from "./lib/settings";
-import { formatClock, formatHungarianDate } from "./lib/time";
+import { formatClock, formatHungarianDate, liturgicalDateKey } from "./lib/time";
 import { mountSheet } from "./sheet";
 
 const TICK_MS = 5_000;
+
+const EMPTY_READINGS = "A mai olvasmányok nem érhetők el.";
 
 /** localStorage can be absent or throw (private mode); the app works without it. */
 function readStorage(key: string): string | null {
@@ -24,21 +27,36 @@ function writeStorage(key: string, value: string): void {
   }
 }
 
+/**
+ * The clock shell. It paints the time and date synchronously, then asks
+ * upstream for the Budapest day's file and fills the readings when it arrives.
+ * A failed fetch never touches the clock; the readings region says the day is
+ * unavailable. Retry, midnight and caching belong to the fetch-policy ticket.
+ */
 export function startApp(): void {
   const clock = document.querySelector<HTMLElement>("#clock");
   const date = document.querySelector<HTMLElement>("#date");
+  const readings = document.querySelector<HTMLElement>("#readings");
+  const colourDot = document.querySelector<HTMLElement>("#liturgical-colour");
   const clockScreen = document.querySelector<HTMLElement>("#clock-screen");
   const dimLayer = document.querySelector<HTMLElement>("#dim-layer");
   const sheetHost = document.querySelector<HTMLElement>("#sheet-host");
+  const credit = document.querySelector<HTMLElement>(".credit");
   if (
     clock === null ||
     date === null ||
+    readings === null ||
+    colourDot === null ||
     clockScreen === null ||
     dimLayer === null ||
     sheetHost === null
   ) {
     throw new Error("clock markup missing");
   }
+
+  // The clock captures the pointer for its dim drag, which would retarget a tap
+  // on the credit link. A press on the credit is a link tap, not a gesture.
+  credit?.addEventListener("pointerdown", (event) => event.stopPropagation());
 
   let appSettings = settings.parseSettings(readStorage(settings.SETTINGS_STORAGE_KEY));
   let level = dim.parseLevel(readStorage(dim.DIM_STORAGE_KEY));
@@ -167,12 +185,75 @@ export function startApp(): void {
     }
   });
 
-  const render = (): void => {
+  const paintTime = (): void => {
     const now = new Date();
     clock.textContent = formatClock(now);
     date.textContent = formatHungarianDate(now);
   };
 
-  render();
-  window.setInterval(render, TICK_MS);
+  const renderEmpty = (): void => {
+    const message = document.createElement("p");
+    message.className = "readings-empty";
+    message.textContent = EMPTY_READINGS;
+    readings.replaceChildren(message);
+  };
+
+  const renderDay = (day: Day): void => {
+    colourDot.dataset["token"] = colorToken(day.color);
+
+    if (day.groups.length === 0) {
+      renderEmpty();
+      return;
+    }
+
+    const blocks = day.groups.map((group) => {
+      const block = document.createElement("div");
+      block.className = "reading-group";
+
+      if (group.title.length > 0) {
+        const title = document.createElement("p");
+        title.className = "reading-title";
+        title.textContent = group.title;
+        block.append(title);
+      }
+
+      const list = document.createElement("ul");
+      list.className = "reading-list";
+      for (const reading of group.readings) {
+        const item = document.createElement("li");
+        item.className = "reading-item";
+
+        const kind = document.createElement("span");
+        kind.className = "reading-kind";
+        kind.textContent = reading.kind;
+
+        const reference = document.createElement("span");
+        reference.className = "reading-ref";
+        reference.textContent = reading.ref;
+
+        item.append(kind, " ", reference);
+        list.append(item);
+      }
+
+      block.append(list);
+      return block;
+    });
+
+    readings.replaceChildren(...blocks);
+  };
+
+  const loadDay = async (dayKey: string): Promise<void> => {
+    try {
+      const response = await fetch(readingsUrl(dayKey));
+      if (!response.ok) throw new Error(`readings request failed: ${response.status}`);
+      const raw: unknown = await response.json();
+      renderDay(normalizeDay(raw, dayKey));
+    } catch {
+      renderEmpty();
+    }
+  };
+
+  paintTime();
+  window.setInterval(paintTime, TICK_MS);
+  void loadDay(liturgicalDateKey(new Date()));
 }

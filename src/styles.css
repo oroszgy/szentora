@@ -5,6 +5,15 @@
   --muted: #8f887c;
   --quiet: #6b655c;
 
+  /* The app's own gold: also the fallback for an unknown liturgical colour. */
+  --gold: #c9a227;
+  --liturgical-white: #f2ece1;
+  --liturgical-purple: #7b5aa6;
+  --liturgical-green: #4d8b5f;
+  --liturgical-red: #b23a48;
+  --liturgical-rose: #d58a9a;
+  --liturgical-black: #17171a;
+
   /*
    * The app's stacking ladder. Extend it by naming a new layer here, never by
    * guessing a z-index next to an existing one:
@@ -72,13 +81,61 @@ body {
   flex: 0 0 100%;
   height: 100%;
   display: grid;
+  grid-template-rows: 1fr auto;
   justify-items: center;
-  align-content: center;
-  gap: 0.75rem;
+  gap: 1.25rem;
   padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
   /* The clock owns the vertical drag: no scrolling, selection or callout (ADR-0003). */
   touch-action: none;
   -webkit-touch-callout: none;
+}
+
+/* The clock, date and readings as one centred block; the credit sits below it. */
+.clock-main {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 0;
+}
+
+/* The liturgical colour: a quiet dot above the time (ADR-0006). */
+.colour-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+.colour-dot[data-token="white"] {
+  background: var(--liturgical-white);
+}
+
+.colour-dot[data-token="purple"] {
+  background: var(--liturgical-purple);
+}
+
+.colour-dot[data-token="green"] {
+  background: var(--liturgical-green);
+}
+
+.colour-dot[data-token="red"] {
+  background: var(--liturgical-red);
+}
+
+.colour-dot[data-token="rose"] {
+  background: var(--liturgical-rose);
+}
+
+.colour-dot[data-token="gold"] {
+  background: var(--gold);
+}
+
+/* Black would vanish on the dark background; a subtle ring keeps it visible. */
+.colour-dot[data-token="black"] {
+  background: var(--liturgical-black);
+  box-shadow: 0 0 0 1px rgb(242 236 225 / 35%);
 }
 
 /* The second screen, parked one full viewport to the right, offscreen. */
@@ -202,6 +259,115 @@ body {
   margin: 0;
   font-size: clamp(0.85rem, 3.4vw, 1.05rem);
   color: var(--muted);
+}
+
+/*
+ * Today's readings: a few quiet lines under the date, ordered as the liturgy
+ * reads them. They stay smaller and dimmer than the clock so it keeps the eye.
+ */
+.readings {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 22rem;
+  margin-top: 0.25rem;
+  font-size: clamp(0.8rem, 3.2vw, 0.95rem);
+  line-height: 1.45;
+}
+
+.reading-group {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.reading-title {
+  margin: 0;
+  font-size: 0.82em;
+  color: var(--muted);
+}
+
+.reading-list {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reading-item {
+  margin: 0;
+}
+
+.reading-kind {
+  margin-right: 0.25em;
+  color: var(--muted);
+}
+
+.reading-ref {
+  color: var(--ink);
+}
+
+.readings-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+/* Provenance: one quiet line at the bottom of the clock (ADR-0006). */
+.credit {
+  margin: 0;
+  font-size: 0.66rem;
+  color: var(--quiet);
+}
+
+.credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+/*
+ * Screens shorter than the 844 pt iPhone 14 cannot hold the clock at full size
+ * and a four-Mass Christmas at once. Tighten the stack rather than clip a
+ * celebration; the clock still owns the screen.
+ */
+@media (max-height: 843px) {
+  #clock-screen {
+    gap: 0.75rem;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  }
+
+  .clock-main {
+    gap: 0.45rem;
+  }
+
+  #clock {
+    font-size: clamp(3.25rem, 22vw, 8rem);
+  }
+
+  .readings {
+    gap: 0.55rem;
+    font-size: 0.7rem;
+    line-height: 1.35;
+  }
+
+  .reading-group {
+    gap: 0.1rem;
+  }
+
+  .reading-list {
+    gap: 0;
+  }
+
+  .reading-title {
+    font-size: 0.78em;
+  }
+
+  .credit {
+    font-size: 0.6rem;
+  }
 }
 
 .note {
