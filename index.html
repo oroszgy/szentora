@@ -25,14 +25,10 @@
       <div id="track">
         <section id="clock-screen" aria-label="Óra">
           <div class="clock-main">
-            <span
-              id="liturgical-colour"
-              class="colour-dot"
-              data-token="gold"
-              aria-hidden="true"
-            ></span>
             <h1 id="clock">--:--</h1>
             <p id="date"></p>
+            <!-- ADR-0008: one quiet line on a penitential day, nothing otherwise. -->
+            <p id="penance" class="penance" hidden></p>
             <section
               id="readings"
               class="readings"
@@ -42,15 +38,6 @@
             <!-- ADR-0004: one quiet line when the screen may sleep; hidden while the lock is held. -->
             <p id="wakelock-hint" class="wakelock-hint" aria-live="polite" hidden></p>
           </div>
-          <p class="credit">
-            Adat:
-            <a
-              href="https://github.com/szentjozsefhackathon/napi-lelki-batyu"
-              target="_blank"
-              rel="noreferrer"
-              >Napi Lelki Batyu</a
-            >
-          </p>
         </section>
 
         <!--

@@ -4,11 +4,11 @@ import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
 import {
-  colorToken,
   DAY_STORAGE_KEY,
   nextDayState,
   normalizeDay,
   parseStoredDay,
+  penanceLabel,
   readingsMessage,
   readingsUrl,
   serializeDay,
@@ -64,8 +64,8 @@ function writeStorage(key: string, value: string): void {
 export function startApp(): void {
   const clock = document.querySelector<HTMLElement>("#clock");
   const date = document.querySelector<HTMLElement>("#date");
+  const penanceLine = document.querySelector<HTMLElement>("#penance");
   const readings = document.querySelector<HTMLElement>("#readings");
-  const colourDot = document.querySelector<HTMLElement>("#liturgical-colour");
   const clockScreen = document.querySelector<HTMLElement>("#clock-screen");
   const dimLayer = document.querySelector<HTMLElement>("#dim-layer");
   const wakeLockHintEl = document.querySelector<HTMLElement>("#wakelock-hint");
@@ -77,12 +77,11 @@ export function startApp(): void {
   const feedClock = document.querySelector<HTMLElement>("#adoration-clock");
   const feedDate = document.querySelector<HTMLElement>("#adoration-date");
   const sheetHost = document.querySelector<HTMLElement>("#sheet-host");
-  const credit = document.querySelector<HTMLElement>(".credit");
   if (
     clock === null ||
     date === null ||
+    penanceLine === null ||
     readings === null ||
-    colourDot === null ||
     clockScreen === null ||
     dimLayer === null ||
     wakeLockHintEl === null ||
@@ -97,10 +96,6 @@ export function startApp(): void {
   ) {
     throw new Error("clock markup missing");
   }
-
-  // The clock captures the pointer for its dim drag, which would retarget a tap
-  // on the credit link. A press on the credit is a link tap, not a gesture.
-  credit?.addEventListener("pointerdown", (event) => event.stopPropagation());
 
   let appSettings = settings.parseSettings(readStorage(settings.SETTINGS_STORAGE_KEY));
   let level = dim.parseLevel(readStorage(dim.DIM_STORAGE_KEY));
@@ -340,40 +335,15 @@ export function startApp(): void {
   };
 
   const renderDay = (day: Day): void => {
-    const blocks = day.groups.map((group) => {
-      const block = document.createElement("div");
-      block.className = "reading-group";
-
-      if (group.title.length > 0) {
-        const title = document.createElement("p");
-        title.className = "reading-title";
-        title.textContent = group.title;
-        block.append(title);
-      }
-
-      const list = document.createElement("ul");
-      list.className = "reading-list";
-      for (const reading of group.readings) {
-        const item = document.createElement("li");
-        item.className = "reading-item";
-
-        const kind = document.createElement("span");
-        kind.className = "reading-kind";
-        kind.textContent = reading.kind;
-
-        const reference = document.createElement("span");
-        reference.className = "reading-ref";
-        reference.textContent = reading.ref;
-
-        item.append(kind, " ", reference);
-        list.append(item);
-      }
-
-      block.append(list);
-      return block;
-    });
-
-    readings.replaceChildren(...blocks);
+    const list = document.createElement("ul");
+    list.className = "reading-list";
+    for (const reading of day.readings) {
+      const item = document.createElement("li");
+      item.className = "reading-item";
+      item.textContent = reading.ref;
+      list.append(item);
+    }
+    readings.replaceChildren(list);
   };
 
   /**
@@ -384,7 +354,10 @@ export function startApp(): void {
    */
   const paintReadings = (): void => {
     const shown = dayState.shown;
-    if (shown !== null) colourDot.dataset["token"] = colorToken(shown.color);
+    // ADR-0008: the day's penance is one line under the date, or nothing.
+    const penance = shown === null ? null : penanceLabel(shown.penance);
+    penanceLine.hidden = penance === null;
+    penanceLine.textContent = penance ?? "";
 
     const message = readingsMessage(dayState);
     if (message !== null) {

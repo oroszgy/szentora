@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { READINGS_BASE_URL } from "../config";
 import {
-  colorToken,
   nextDayState,
   normalizeDay,
   parseStoredDay,
+  penanceLabel,
   readingsMessage,
   readingsUrl,
   serializeDay,
@@ -18,10 +18,24 @@ const HOUR_MS = 60 * 60 * 1000;
 function day(key: string, ref = "Iz 48,17-19"): Day {
   return {
     key,
-    color: "lila",
-    groups: [{ title: "adventi idő 2. hét, péntek", readings: [{ kind: "olvasmány", ref }] }],
+    penance: 1,
+    readings: [{ kind: "olvasmány", ref }],
   };
 }
+
+/** One celebration as upstream shapes it; only the fields the clock reads. */
+function celebration(
+  title: string,
+  parts: unknown[],
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return { title, parts, ...extra };
+}
+
+const READING = (kind: string, ref: string): Record<string, unknown> => ({
+  short_title: kind,
+  ref,
+});
 
 describe("readingsUrl", () => {
   it("builds the per-day file URL from the configured base", () => {
@@ -35,18 +49,14 @@ describe("normalizeDay", () => {
       {
         date: { ISO: "2026-12-11" },
         celebration: [
-          {
-            title: "adventi idő 2. hét, péntek",
-            colorText: "lila",
-            parts: [
-              { short_title: "kezdőének" },
-              { short_title: "olvasmány", ref: "Iz 48,17-19" },
-              { short_title: "könyörgés" },
-              { short_title: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
-              { short_title: "alleluja", ref: null },
-              { short_title: "evangélium", ref: "Mt 11,16-19" },
-            ],
-          },
+          celebration("adventi idő 2. hét, péntek", [
+            { short_title: "kezdőének" },
+            READING("olvasmány", "Iz 48,17-19"),
+            { short_title: "könyörgés" },
+            READING("zsoltár", "Zsolt 1,1-2.3.4 és 6"),
+            { short_title: "alleluja", ref: null },
+            READING("evangélium", "Mt 11,16-19"),
+          ]),
         ],
       },
       "2026-12-11",
@@ -54,16 +64,11 @@ describe("normalizeDay", () => {
 
     expect(day).toEqual({
       key: "2026-12-11",
-      color: "lila",
-      groups: [
-        {
-          title: "adventi idő 2. hét, péntek",
-          readings: [
-            { kind: "olvasmány", ref: "Iz 48,17-19" },
-            { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
-            { kind: "evangélium", ref: "Mt 11,16-19" },
-          ],
-        },
+      penance: 0,
+      readings: [
+        { kind: "olvasmány", ref: "Iz 48,17-19" },
+        { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
+        { kind: "evangélium", ref: "Mt 11,16-19" },
       ],
     });
   });
@@ -72,25 +77,21 @@ describe("normalizeDay", () => {
     const day = normalizeDay(
       {
         celebration: [
-          {
-            title: "nap",
-            colorText: "zöld",
-            parts: [
-              { short_title: "olvasmány", ref: "Iz 48,17-19" },
-              { short_title: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
-              { short_title: "szent lecke", ref: "ApCsel 13,16-17;22-25" },
-              { short_title: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
-              { short_title: "alleluja", ref: "Jn 15,15b" },
-              { short_title: "evangélium", ref: "Mt 11,16-19" },
-              { short_title: "passió", ref: "Mk 14,1-15,47" },
-            ],
-          },
+          celebration("nap", [
+            READING("olvasmány", "Iz 48,17-19"),
+            READING("zsoltár", "Zsolt 1,1-2.3.4 és 6"),
+            READING("szent lecke", "ApCsel 13,16-17;22-25"),
+            READING("zsoltár", "Zsolt 1,1-2.3.4 és 6"),
+            READING("alleluja", "Jn 15,15b"),
+            READING("evangélium", "Mt 11,16-19"),
+            READING("passió", "Mk 14,1-15,47"),
+          ]),
         ],
       },
       "2026-12-11",
     );
 
-    expect(day.groups[0]?.readings).toEqual([
+    expect(day.readings).toEqual([
       { kind: "olvasmány", ref: "Iz 48,17-19" },
       { kind: "szentlecke", ref: "ApCsel 13,16-17;22-25" },
       { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
@@ -99,66 +100,21 @@ describe("normalizeDay", () => {
     ]);
   });
 
-  it("merges celebrations with identical readings and keeps different ones apart", () => {
-    const same = [{ short_title: "olvasmány", ref: "Iz 48,17-19" }];
-    const day = normalizeDay(
-      {
-        celebration: [
-          {
-            title: "adventi idő 2. hét, péntek",
-            colorText: "lila",
-            parts: same,
-          },
-          {
-            title: "Szent I. Damazusz pápa (tetszés szerinti emléknap)",
-            colorText: "fehér",
-            parts: same,
-          },
-          {
-            name: "Karácsony – Éjféli mise",
-            colorText: "fehér",
-            parts: [{ short_title: "olvasmány", ref: "Iz 9,1-6" }],
-          },
-        ],
-      },
-      "2026-12-11",
-    );
-
-    expect(day.color).toBe("lila");
-    expect(day.groups).toEqual([
-      {
-        title: "adventi idő 2. hét, péntek · Szent I. Damazusz pápa (tetszés szerinti emléknap)",
-        readings: [{ kind: "olvasmány", ref: "Iz 48,17-19" }],
-      },
-      {
-        title: "Karácsony – Éjféli mise",
-        readings: [{ kind: "olvasmány", ref: "Iz 9,1-6" }],
-      },
-    ]);
-  });
-
   it("flattens raw arrays of alternative parts", () => {
     const day = normalizeDay(
       {
         celebration: [
-          {
-            title: "Karácsony – Ünnepi mise (főünnep)",
-            colorText: "fehér",
-            parts: [
-              { short_title: "olvasmány", ref: "Iz 52,7-10" },
-              [
-                { short_title: "evangélium", ref: "Jn 1,1-18" },
-                { short_title: "evangélium", ref: "Jn 1,1-5.9-14" },
-              ],
-              { short_title: "zsoltár", ref: "Zsolt 97,1.2-3ab.3cd-4.5-6" },
-            ],
-          },
+          celebration("Karácsony – Ünnepi mise (főünnep)", [
+            READING("olvasmány", "Iz 52,7-10"),
+            [READING("evangélium", "Jn 1,1-18"), READING("evangélium", "Jn 1,1-5.9-14")],
+            READING("zsoltár", "Zsolt 97,1.2-3ab.3cd-4.5-6"),
+          ]),
         ],
       },
       "2026-12-25",
     );
 
-    expect(day.groups[0]?.readings).toEqual([
+    expect(day.readings).toEqual([
       { kind: "olvasmány", ref: "Iz 52,7-10" },
       { kind: "zsoltár", ref: "Zsolt 97,1.2-3ab.3cd-4.5-6" },
       { kind: "evangélium", ref: "Jn 1,1-18" },
@@ -166,71 +122,119 @@ describe("normalizeDay", () => {
     ]);
   });
 
-  it("takes the first pipe-separated colour word", () => {
+  it("shows the Mass of the day, not the vigil upstream lists first", () => {
     const day = normalizeDay(
       {
         celebration: [
-          {
-            title: "Advent 3. vasárnapja",
-            colorText: "rózsaszín|lila",
-            parts: [{ short_title: "olvasmány", ref: "Iz 35,1-6a.10" }],
-          },
+          celebration("Karácsony – Vigília mise (főünnep)", [READING("olvasmány", "Iz 62,1-5")]),
+          celebration("Karácsony – Éjféli mise (főünnep)", [READING("olvasmány", "Iz 9,1-6")]),
+          celebration("Karácsony – Ünnepi mise (főünnep)", [
+            READING("olvasmány", "Iz 52,7-10"),
+            READING("evangélium", "Jn 1,1-18"),
+          ]),
         ],
       },
-      "2026-12-13",
+      "2026-12-25",
     );
 
-    expect(day.color).toBe("rózsaszín");
+    expect(day.readings).toEqual([
+      { kind: "olvasmány", ref: "Iz 52,7-10" },
+      { kind: "evangélium", ref: "Jn 1,1-18" },
+    ]);
   });
 
-  it("returns a day without groups when nothing usable is there", () => {
+  it("never picks a celebration that only exists in one diocese", () => {
     const day = normalizeDay(
       {
         celebration: [
-          {
-            title: "adventi idő 2. hét, péntek",
-            colorText: "lila",
-            parts: [
-              { short_title: "kezdőének" },
-              { short_title: "könyörgés" },
-              { short_title: "olvasmány" },
-              { short_title: "alleluja", ref: null },
-              { short_title: "evangélium", ref: "   " },
-            ],
-          },
+          celebration("húsvéti idő 6. hét, péntek", [READING("olvasmány", "ApCsel 18,9-18")]),
+          celebration(
+            "Eger: A bazilika-főszékesegyház felszentelése (ünnep)",
+            [READING("olvasmány", "Ter 28,11-18")],
+            { typeLocal: "A bazilika-főszékesegyházban: főünnep" },
+          ),
+        ],
+      },
+      "2027-05-07",
+    );
+
+    expect(day.readings).toEqual([{ kind: "olvasmány", ref: "ApCsel 18,9-18" }]);
+  });
+
+  it("falls back to the last celebration when every one of them is local", () => {
+    const day = normalizeDay(
+      {
+        celebration: [
+          celebration("első", [READING("olvasmány", "Iz 1,1")], { typeLocal: "helyi" }),
+          celebration("második", [READING("olvasmány", "Iz 2,1")], { typeLocal: "helyi" }),
+        ],
+      },
+      "2027-05-07",
+    );
+
+    expect(day.readings).toEqual([{ kind: "olvasmány", ref: "Iz 2,1" }]);
+  });
+
+  it("keeps the day's penance level and ignores one outside the scale", () => {
+    const penitential = normalizeDay(
+      {
+        celebration: [celebration("nagyböjti péntek", [], { dayOfPenance: 2 })],
+      },
+      "2027-03-05",
+    );
+    expect(penitential).toEqual({ key: "2027-03-05", penance: 2, readings: [] });
+
+    for (const value of [-1, 4, 1.5, "sok", null, undefined]) {
+      const day = normalizeDay(
+        { celebration: [celebration("nap", [], { dayOfPenance: value })] },
+        "2027-03-05",
+      );
+      expect(day.penance, String(value)).toBe(0);
+    }
+
+    const numeric = normalizeDay(
+      { celebration: [celebration("nap", [], { dayOfPenance: "3" })] },
+      "2027-03-05",
+    );
+    expect(numeric.penance).toBe(3);
+  });
+
+  it("returns a day without readings when nothing usable is there", () => {
+    const day = normalizeDay(
+      {
+        celebration: [
+          celebration("adventi idő 2. hét, péntek", [
+            { short_title: "kezdőének" },
+            { short_title: "könyörgés" },
+            { short_title: "olvasmány" },
+            { short_title: "alleluja", ref: null },
+            { short_title: "evangélium", ref: "   " },
+          ]),
         ],
       },
       "2026-12-11",
     );
 
-    expect(day.groups).toEqual([]);
+    expect(day.readings).toEqual([]);
   });
 
   it("never throws on malformed input", () => {
     for (const raw of [null, undefined, 42, "nope", [], {}, { celebration: "nope" }]) {
       expect(normalizeDay(raw, "2026-12-11")).toEqual({
         key: "2026-12-11",
-        color: "",
-        groups: [],
+        penance: 0,
+        readings: [],
       });
     }
   });
 });
 
-describe("colorToken", () => {
-  it("maps the seven liturgical colour words", () => {
-    expect(colorToken("fehér")).toBe("white");
-    expect(colorToken("lila")).toBe("purple");
-    expect(colorToken("zöld")).toBe("green");
-    expect(colorToken("piros")).toBe("red");
-    expect(colorToken("rózsaszín")).toBe("rose");
-    expect(colorToken("arany")).toBe("gold");
-    expect(colorToken("fekete")).toBe("black");
-  });
-
-  it("falls back to the app's gold for an unknown or missing word", () => {
-    expect(colorToken("bordó")).toBe("gold");
-    expect(colorToken("")).toBe("gold");
+describe("penanceLabel", () => {
+  it("names the three penitential levels and stays silent on an ordinary day", () => {
+    expect(penanceLabel(0)).toBeNull();
+    expect(penanceLabel(1)).toBe("bűnbánati nap");
+    expect(penanceLabel(2)).toBe("hústilalmi nap");
+    expect(penanceLabel(3)).toBe("szigorú böjti nap");
   });
 });
 
@@ -404,6 +408,21 @@ describe("nextDayState — loaded days", () => {
     expect(state.failed).toBe(false);
   });
 
+  it("repaints when the same day comes back with a different penance level", () => {
+    const loaded = nextDayState(startDayState("2027-03-05"), {
+      type: "loaded",
+      day: { key: "2027-03-05", penance: 1, readings: [] },
+      now: 1_000,
+    });
+    const corrected = nextDayState(loaded.state, {
+      type: "loaded",
+      day: { key: "2027-03-05", penance: 2, readings: [] },
+      now: 2_000,
+    });
+
+    expect(corrected.state.shown?.penance).toBe(2);
+  });
+
   it("is idempotent when the same day loads twice", () => {
     const loaded = nextDayState(startDayState("2026-12-11"), {
       type: "loaded",
@@ -461,7 +480,7 @@ describe("readingsMessage", () => {
   });
 
   it("speaks when a loaded day has no readings at all", () => {
-    const empty: Day = { key: "2026-12-11", color: "", groups: [] };
+    const empty: Day = { key: "2026-12-11", penance: 0, readings: [] };
     expect(readingsMessage(state({ shown: empty }))).toBe("A mai olvasmányok nem érhetők el.");
   });
 
@@ -478,16 +497,11 @@ describe("stored day", () => {
   it("round-trips the normalised day through storage", () => {
     const stored: Day = {
       key: "2026-12-11",
-      color: "lila",
-      groups: [
-        {
-          title: "adventi idő 2. hét, péntek",
-          readings: [
-            { kind: "olvasmány", ref: "Iz 48,17-19" },
-            { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
-            { kind: "evangélium", ref: "Mt 11,16-19" },
-          ],
-        },
+      penance: 1,
+      readings: [
+        { kind: "olvasmány", ref: "Iz 48,17-19" },
+        { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
+        { kind: "evangélium", ref: "Mt 11,16-19" },
       ],
     };
 
@@ -513,13 +527,17 @@ describe("stored day", () => {
       "[]",
       "{}",
       '{"key":"2026-12-11"}',
-      '{"key":42,"color":"lila","groups":[]}',
-      '{"key":"2026-12-11","color":"lila"}',
-      '{"key":"2026-12-11","color":"lila","groups":"nope"}',
-      '{"key":"2026-12-11","color":"lila","groups":[{"title":42,"readings":[]}]}',
-      '{"key":"2026-12-11","color":"lila","groups":[{"title":"x","readings":[{"kind":"ima","ref":"Iz 1,1"}]}]}',
-      '{"key":"2026-12-11","color":"lila","groups":[{"title":"x","readings":[{"kind":"olvasmány","ref":""}]}]}',
-      '{"key":"2026-12-11","color":"lila","groups":[{"title":"x","readings":[{"kind":"olvasmány"}]}]}',
+      '{"key":42,"penance":0,"readings":[]}',
+      '{"key":"2026-12-11","penance":0}',
+      '{"key":"2026-12-11","penance":0,"readings":"nope"}',
+      '{"key":"2026-12-11","penance":9,"readings":[]}',
+      '{"key":"2026-12-11","penance":1.5,"readings":[]}',
+      '{"key":"2026-12-11","penance":"1","readings":[]}',
+      '{"key":"2026-12-11","penance":0,"readings":[{"kind":"ima","ref":"Iz 1,1"}]}',
+      '{"key":"2026-12-11","penance":0,"readings":[{"kind":"olvasmány","ref":""}]}',
+      '{"key":"2026-12-11","penance":0,"readings":[{"kind":"olvasmány"}]}',
+      // The v1 shape: a day stored before ADR-0008 is no day at all.
+      '{"key":"2026-12-11","color":"lila","groups":[{"title":"x","readings":[]}]}',
     ];
 
     for (const raw of foreign) {
@@ -528,7 +546,7 @@ describe("stored day", () => {
   });
 
   it("keeps a genuine day that carries no readings", () => {
-    const empty: Day = { key: "2026-12-11", color: "", groups: [] };
+    const empty: Day = { key: "2026-12-11", penance: 0, readings: [] };
     expect(parseStoredDay(serializeDay(empty))).toEqual(empty);
   });
 });

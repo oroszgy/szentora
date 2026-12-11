@@ -8,6 +8,7 @@
  * closed and accepts touches only while it is open.
  */
 
+import { READINGS_PROJECT_URL } from "./config";
 import {
   NIGHT_STEP_MAX,
   NIGHT_STEP_MIN,
@@ -62,6 +63,17 @@ export function mountSheet(host: HTMLElement, options: SheetOptions): Sheet {
   done.className = "sheet-done";
   done.textContent = "kész";
 
+  // ADR-0008: the credit moved off the clock screen into the sheet. Upstream has
+  // no licence, so the record of provenance stays, just out of the way.
+  const credit = document.createElement("p");
+  credit.className = "sheet-credit";
+  const creditLink = document.createElement("a");
+  creditLink.href = READINGS_PROJECT_URL;
+  creditLink.target = "_blank";
+  creditLink.rel = "noreferrer";
+  creditLink.textContent = "Napi Lelki Batyu";
+  credit.append("Adat: ", creditLink);
+
   let open = false;
 
   const show = (nightStep: number): void => {
@@ -101,7 +113,7 @@ export function mountSheet(host: HTMLElement, options: SheetOptions): Sheet {
   });
 
   row.append(slider, value);
-  panel.append(label, row, done);
+  panel.append(label, row, done, credit);
   backdrop.append(panel);
   host.append(backdrop);
 

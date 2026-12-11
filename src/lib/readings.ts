@@ -12,28 +12,18 @@ export type Reading = {
   ref: string;
 };
 
-export type Group = {
-  title: string;
-  readings: Reading[];
-};
+/**
+ * The day's penance level, as upstream documents it (ADR-0008): 1 an ordinary
+ * Friday, 2 a Lent Friday (no meat), 3 a strict fast day. It belongs to the day,
+ * not to one celebration.
+ */
+export type PenanceLevel = 0 | 1 | 2 | 3;
 
+/** What the clock paints for a day: one Mass's references and the day's penance. */
 export type Day = {
   key: string;
-  color: string;
-  groups: Group[];
-};
-
-/** A colour word reduced to the token the stylesheet paints. */
-export type ColorToken = "white" | "purple" | "green" | "red" | "rose" | "gold" | "black";
-
-const COLOR_TOKENS: Record<string, ColorToken> = {
-  fehér: "white",
-  lila: "purple",
-  zöld: "green",
-  piros: "red",
-  rózsaszín: "rose",
-  arany: "gold",
-  fekete: "black",
+  penance: PenanceLevel;
+  readings: Reading[];
 };
 
 /**
@@ -55,6 +45,22 @@ const CANONICAL_KINDS: Record<string, ReadingKind> = {
   alleluja: "alleluja",
   evangélium: "evangélium",
 };
+
+/** The one Hungarian line used when there is genuinely nothing to show (story 20). */
+const READINGS_EMPTY = "A mai olvasmányok nem érhetők el.";
+
+/** The quiet line a penitential day carries; an ordinary day carries none. */
+const PENANCE_LABELS: Record<PenanceLevel, string | null> = {
+  0: null,
+  1: "bűnbánati nap",
+  2: "hústilalmi nap",
+  3: "szigorú böjti nap",
+};
+
+/** What the clock says about the day's penance, if anything (ADR-0008). */
+export function penanceLabel(level: PenanceLevel): string | null {
+  return PENANCE_LABELS[level];
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -92,22 +98,9 @@ function flattenParts(parts: unknown): Record<string, unknown>[] {
   return flat;
 }
 
-/** The one Hungarian line used when there is genuinely nothing to show (story 20). */
-const READINGS_EMPTY = "A mai olvasmányok nem érhetők el.";
-
 /** One reading's identity, shared by the dedupe set and the equality check. */
 function readingKey(reading: Reading): string {
   return JSON.stringify([reading.kind, reading.ref]);
-}
-
-/** The seven known Hungarian colour words; anything else is the app's gold. */
-export function colorToken(color: string): ColorToken {
-  return COLOR_TOKENS[colorWord(color).toLowerCase()] ?? "gold";
-}
-
-/** Upstream can send `lila|fehér`; the first word is the one the dot paints. */
-function colorWord(raw: string): string {
-  return raw.split("|")[0]?.trim() ?? "";
 }
 
 /** One celebration's usable readings: deduped, in liturgical order. */
@@ -132,24 +125,6 @@ function readingsOf(celebration: Record<string, unknown>): Reading[] {
     .map((entry) => entry.reading);
 }
 
-/** `title` carries upstream's rank suffix; `name` is the stripped fallback. */
-function titleOf(celebration: Record<string, unknown>): string {
-  for (const key of ["title", "name"] as const) {
-    const value = celebration[key];
-    if (typeof value === "string" && value.trim().length > 0) return value.trim();
-  }
-  return "";
-}
-
-/** The day's colour is the first celebration's word, before any `|`. */
-function colorOf(celebrations: unknown[]): string {
-  const first = celebrations.find(isRecord);
-  if (first === undefined) return "";
-  const colorText = first["colorText"];
-  if (typeof colorText !== "string") return "";
-  return colorWord(colorText);
-}
-
 function sameReadings(a: Reading[], b: Reading[]): boolean {
   return (
     a.length === b.length &&
@@ -160,10 +135,65 @@ function sameReadings(a: Reading[], b: Reading[]): boolean {
   );
 }
 
-function joinedTitles(left: string, right: string): string {
-  if (left.length === 0) return right;
-  if (right.length === 0) return left;
-  return `${left} · ${right}`;
+/** `typeLocal` marks a celebration that only exists in one diocese. */
+function isLocal(celebration: Record<string, unknown>): boolean {
+  const value = celebration["typeLocal"];
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+/** A celebration reduced to what the clock needs: its readings and whether it is local. */
+type Candidate = { readings: Reading[]; local: boolean };
+
+/**
+ * The Mass the clock shows (ADR-0008): the last universal celebration of the
+ * day, because upstream lists a vigil ahead of the Mass of the day itself —
+ * Christmas Day, the Easter Vigil, Holy Thursday's chrism Mass. A diocesan
+ * celebration is never picked; a day where every celebration is local falls
+ * back to the last one.
+ */
+function principalOf(candidates: Candidate[]): Candidate | null {
+  const universal = candidates.filter((candidate) => !candidate.local);
+  const pool = universal.length > 0 ? universal : candidates;
+  return pool[pool.length - 1] ?? null;
+}
+
+function penanceOf(value: unknown): PenanceLevel {
+  const raw = typeof value === "string" ? Number(value) : value;
+  if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > 3) return 0;
+  return raw as PenanceLevel;
+}
+
+/** The day's penance belongs to the day, so any celebration carries the same value. */
+function dayPenance(celebrations: unknown[]): PenanceLevel {
+  const first = celebrations.find(isRecord);
+  if (first === undefined) return 0;
+  return penanceOf(first["dayOfPenance"]);
+}
+
+/**
+ * The only code that knows upstream's day-file shape (ADR-0002). Malformed or
+ * empty input yields a day without readings; it never throws.
+ */
+export function normalizeDay(raw: unknown, dayKey: string): Day {
+  if (!isRecord(raw)) return { key: dayKey, penance: 0, readings: [] };
+
+  const celebration = raw["celebration"];
+  const celebrations = Array.isArray(celebration) ? celebration : [];
+  const candidates: Candidate[] = [];
+
+  for (const value of celebrations) {
+    if (!isRecord(value)) continue;
+    const readings = readingsOf(value);
+    if (readings.length === 0) continue;
+    candidates.push({ readings, local: isLocal(value) });
+  }
+
+  const principal = principalOf(candidates);
+  return {
+    key: dayKey,
+    penance: dayPenance(celebrations),
+    readings: principal?.readings ?? [],
+  };
 }
 
 /**
@@ -207,22 +237,14 @@ export function startDayState(key: string, shown: Day | null = null): DayState {
  */
 export function readingsMessage(state: DayState): string | null {
   if (state.shown !== null) {
-    return state.shown.groups.length === 0 ? READINGS_EMPTY : null;
+    return state.shown.readings.length === 0 ? READINGS_EMPTY : null;
   }
   return state.failed ? READINGS_EMPTY : null;
 }
 
 /** Two painted days are the same reading; a reload must not repaint them. */
 function sameDay(a: Day, b: Day): boolean {
-  if (a.key !== b.key || a.color !== b.color || a.groups.length !== b.groups.length) return false;
-  return a.groups.every((group, index) => {
-    const other = b.groups[index];
-    return (
-      other !== undefined &&
-      group.title === other.title &&
-      sameReadings(group.readings, other.readings)
-    );
-  });
+  return a.key === b.key && a.penance === b.penance && sameReadings(a.readings, b.readings);
 }
 
 /**
@@ -306,35 +328,6 @@ export function nextDayState(state: DayState, event: DayEvent): DayTransition {
   }
 }
 
-/**
- * The only code that knows upstream's day-file shape (ADR-0002). Malformed or
- * empty input yields a day without groups; it never throws.
- */
-export function normalizeDay(raw: unknown, dayKey: string): Day {
-  if (!isRecord(raw)) return { key: dayKey, color: "", groups: [] };
-
-  const celebration = raw["celebration"];
-  const celebrations = Array.isArray(celebration) ? celebration : [];
-  const groups: Group[] = [];
-
-  for (const value of celebrations) {
-    if (!isRecord(value)) continue;
-
-    const readings = readingsOf(value);
-    if (readings.length === 0) continue;
-
-    const title = titleOf(value);
-    const merged = groups.find((group) => sameReadings(group.readings, readings));
-    if (merged === undefined) {
-      groups.push({ title, readings });
-    } else {
-      merged.title = joinedTitles(merged.title, title);
-    }
-  }
-
-  return { key: dayKey, color: colorOf(celebrations), groups };
-}
-
 /** Where the shell keeps the last good day for an offline launch (ADR-0002). */
 export const DAY_STORAGE_KEY = "szentora.day";
 
@@ -349,11 +342,15 @@ function storedReading(value: unknown): Reading | null {
   return { kind: canonical, ref };
 }
 
-function storedGroup(value: unknown): Group | null {
+function storedDay(value: unknown): Day | null {
   if (!isRecord(value)) return null;
-  const title = value["title"];
+  const key = value["key"];
+  const penance = value["penance"];
   const readings = value["readings"];
-  if (typeof title !== "string" || !Array.isArray(readings)) return null;
+  if (typeof key !== "string" || key.trim().length === 0) return null;
+  if (typeof penance !== "number" || !Number.isInteger(penance)) return null;
+  if (penance < 0 || penance > 3) return null;
+  if (!Array.isArray(readings)) return null;
 
   const parsed: Reading[] = [];
   for (const raw of readings) {
@@ -361,30 +358,14 @@ function storedGroup(value: unknown): Group | null {
     if (reading === null) return null;
     parsed.push(reading);
   }
-  return { title, readings: parsed };
-}
-
-function storedDay(value: unknown): Day | null {
-  if (!isRecord(value)) return null;
-  const key = value["key"];
-  const color = value["color"];
-  const groups = value["groups"];
-  if (typeof key !== "string" || key.trim().length === 0) return null;
-  if (typeof color !== "string" || !Array.isArray(groups)) return null;
-
-  const parsed: Group[] = [];
-  for (const raw of groups) {
-    const group = storedGroup(raw);
-    if (group === null) return null;
-    parsed.push(group);
-  }
-  return { key, color, groups: parsed };
+  return { key, penance: penance as PenanceLevel, readings: parsed };
 }
 
 /**
  * Reads the day remembered from an earlier launch. localStorage outlives the
  * code that wrote it, so anything short of the normalised shape is no day at
- * all: the shell then starts with nothing painted and fetches.
+ * all: the shell then starts with nothing painted and fetches. That is also how
+ * a day stored by the v1 shape is dropped after the ADR-0008 upgrade.
  */
 export function parseStoredDay(raw: string | null): Day | null {
   if (raw === null || raw.trim().length === 0) return null;

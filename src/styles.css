@@ -5,15 +5,6 @@
   --muted: #8f887c;
   --quiet: #6b655c;
 
-  /* The app's own gold: also the fallback for an unknown liturgical colour. */
-  --gold: #c9a227;
-  --liturgical-white: #f2ece1;
-  --liturgical-purple: #7b5aa6;
-  --liturgical-green: #4d8b5f;
-  --liturgical-red: #b23a48;
-  --liturgical-rose: #d58a9a;
-  --liturgical-black: #17171a;
-
   /*
    * The app's stacking ladder. Extend it by naming a new layer here, never by
    * guessing a z-index next to an existing one:
@@ -91,16 +82,15 @@ body {
   flex: 0 0 100%;
   height: 100%;
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: 1fr;
   justify-items: center;
-  gap: 1.25rem;
   padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
   /* The clock owns the vertical drag: no scrolling, selection or callout (ADR-0003). */
   touch-action: none;
   -webkit-touch-callout: none;
 }
 
-/* The clock, date and readings as one centred block; the credit sits below it. */
+/* The clock, date and readings as one centred block (ADR-0008). */
 .clock-main {
   display: grid;
   justify-items: center;
@@ -108,44 +98,6 @@ body {
   gap: 0.7rem;
   width: 100%;
   min-height: 0;
-}
-
-/* The liturgical colour: a quiet dot above the time (ADR-0006). */
-.colour-dot {
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: 50%;
-  background: var(--gold);
-}
-
-.colour-dot[data-token="white"] {
-  background: var(--liturgical-white);
-}
-
-.colour-dot[data-token="purple"] {
-  background: var(--liturgical-purple);
-}
-
-.colour-dot[data-token="green"] {
-  background: var(--liturgical-green);
-}
-
-.colour-dot[data-token="red"] {
-  background: var(--liturgical-red);
-}
-
-.colour-dot[data-token="rose"] {
-  background: var(--liturgical-rose);
-}
-
-.colour-dot[data-token="gold"] {
-  background: var(--gold);
-}
-
-/* Black would vanish on the dark background; a subtle ring keeps it visible. */
-.colour-dot[data-token="black"] {
-  background: var(--liturgical-black);
-  box-shadow: 0 0 0 1px rgb(242 236 225 / 35%);
 }
 
 /*
@@ -374,8 +326,8 @@ body {
 
 #clock {
   margin: 0;
-  font-size: clamp(4rem, 30vw, 12rem);
-  font-weight: 200;
+  font-size: clamp(4rem, 32vw, 12rem);
+  font-weight: 400;
   line-height: 0.9;
   letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
@@ -387,35 +339,31 @@ body {
   color: var(--muted);
 }
 
+/* ADR-0008: the day's penance, one quiet word under the date; absent otherwise. */
+.penance {
+  margin: 0;
+  font-size: clamp(0.72rem, 2.9vw, 0.82rem);
+  color: var(--muted);
+}
+
 /*
- * Today's readings: a few quiet lines under the date, ordered as the liturgy
- * reads them. They stay smaller and dimmer than the clock so it keeps the eye.
+ * The day's Mass: its references, one per line, ordered as the liturgy reads
+ * them (ADR-0008). No kind words and no titles; there is nothing else to show.
  */
 .readings {
   display: grid;
   align-content: start;
-  gap: 0.75rem;
+  gap: 0.35rem;
   width: 100%;
   max-width: 22rem;
   margin-top: 0.25rem;
-  font-size: clamp(0.8rem, 3.2vw, 0.95rem);
-  line-height: 1.45;
-}
-
-.reading-group {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.reading-title {
-  margin: 0;
-  font-size: 0.82em;
-  color: var(--muted);
+  font-size: clamp(0.85rem, 3.3vw, 1rem);
+  line-height: 1.35;
 }
 
 .reading-list {
   display: grid;
-  gap: 0.1rem;
+  gap: 0.3rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -423,14 +371,6 @@ body {
 
 .reading-item {
   margin: 0;
-}
-
-.reading-kind {
-  margin-right: 0.25em;
-  color: var(--muted);
-}
-
-.reading-ref {
   color: var(--ink);
 }
 
@@ -447,14 +387,14 @@ body {
   font-size: clamp(0.7rem, 2.8vw, 0.8rem);
 }
 
-/* Provenance: one quiet line at the bottom of the clock (ADR-0006). */
-.credit {
-  margin: 0;
-  font-size: 0.66rem;
+/* Provenance: one quiet line at the bottom of the settings sheet (ADR-0008). */
+.sheet-credit {
+  margin: 1.1rem 0 0;
+  font-size: 0.7rem;
   color: var(--quiet);
 }
 
-.credit a {
+.sheet-credit a {
   color: inherit;
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -463,12 +403,11 @@ body {
 
 /*
  * Screens shorter than the 844 pt iPhone 14 cannot hold the clock at full size
- * and a four-Mass Christmas at once. Tighten the stack rather than clip a
- * celebration; the clock still owns the screen.
+ * and a five-reference day at once. Tighten the stack; the clock still owns the
+ * screen.
  */
 @media (max-height: 843px) {
   #clock-screen {
-    gap: 0.75rem;
     padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
   }
 
@@ -477,29 +416,17 @@ body {
   }
 
   #clock {
-    font-size: clamp(3.25rem, 22vw, 8rem);
+    font-size: clamp(3.25rem, 26vw, 9rem);
   }
 
   .readings {
-    gap: 0.55rem;
-    font-size: 0.7rem;
-    line-height: 1.35;
-  }
-
-  .reading-group {
-    gap: 0.1rem;
+    gap: 0.3rem;
+    font-size: 0.78rem;
+    line-height: 1.3;
   }
 
   .reading-list {
-    gap: 0;
-  }
-
-  .reading-title {
-    font-size: 0.78em;
-  }
-
-  .credit {
-    font-size: 0.6rem;
+    gap: 0.18rem;
   }
 
   .wakelock-hint {

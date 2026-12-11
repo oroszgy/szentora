@@ -26,8 +26,13 @@ the adoration feed and the wake lock. The decisions live in `docs/adr/`; the few
 - Only `parts[]` whose `short_title` is `olvasmány | szentlecke | zsoltár | alleluja | evangélium`
   **and** which carry a `ref` are readings for the clock. `kezdőének`, `könyörgés`, `prefáció` etc. are
   not. `ref` is sometimes missing; the same part can appear twice in one celebration.
-- A day can hold several celebrations; sometimes their readings are identical (merging them is
-  deliberate, ADR-0006), sometimes not (Christmas, the Holy Family).
+- A day can hold several celebrations; sometimes their readings are identical, sometimes not
+  (Christmas, the Holy Family). The clock shows one: the last celebration without `typeLocal`
+  (ADR-0008).
+- `dayOfPenance` is day-level and 0–3: ordinary Friday, Lent Friday, strict fast day. The clock
+  prints one line for 1–3 (ADR-0008).
+- `typeLocal` marks a celebration that exists in one diocese only (a cathedral's consecration).
+- Every celebration also carries `colorText`; the app does not use the liturgical colour any more.
 - Upstream has **no licence file** but API.md invites use by other liturgical apps. The app credits it;
   keep the credit.
 

@@ -1,6 +1,7 @@
 # 0006 — Hungarian UI, every celebration stacked, identical readings merged
 
-- **Status:** accepted
+- **Status:** accepted (the colour dot, the stacked celebrations and the title lines are superseded by
+  ADR-0008: one Mass, references only); the Hungarian UI and the credit rule stand
 - **Date:** 2026-12-10
 
 ## Context

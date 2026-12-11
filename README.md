@@ -12,16 +12,16 @@ lock are built. What remains is the iPhone verification still owed in
 
 ## What it does
 
-| Screen                 | Content                                                                                   |
-| ---------------------- | ----------------------------------------------------------------------------------------- |
-| Clock (opens here)     | `HH:MM`, the long Hungarian date, the liturgical colour, the day's readings as references |
-| Adoration (swipe left) | The EWTN live adoration embed, full screen, with the time laid over its top band          |
+| Screen                 | Content                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------- |
+| Clock (opens here)     | `HH:MM`, the long Hungarian date, one Mass's references, a penitential day's level |
+| Adoration (swipe left) | The EWTN live adoration embed, full screen, with the time laid over its top band   |
 
 Pull down to dim, pull up to brighten, double tap for the night step, swipe left for the feed; the app
 asks the screen to stay awake. Settings are one long press away: hold the date and the night step is a
-slider (0.2–0.92, 0.6 by default) with its current value and a `kész` button. `← óra` comes back from
-the feed, and `Megnyitás a YouTube-on` is there in both states — a live stream and a dead one — because
-a stream that ends cannot be detected from outside the iframe.
+slider (0.2–0.92, 0.6 by default) with its current value, a `kész` button and the credit. `← óra`
+comes back from the feed, and `Megnyitás a YouTube-on` is there in both states — a live stream and a
+dead one — because a stream that ends cannot be detected from outside the iframe.
 
 The clock never blanks: a failed fetch keeps the last known day and retries within the hour, at
 Budapest midnight and when the app returns. Offline it opens with the last day it had; with no day
@@ -55,7 +55,7 @@ stored yet it waits for the first result rather than claiming the readings are m
 Daily readings come from [Napi Lelki Batyu](https://github.com/szentjozsefhackathon/napi-lelki-batyu):
 one JSON per day (`…/YYYY-MM-DD.json`, ~3–5 KB, CORS open), generated through 2027-12-10. The upstream
 project has no licence file but documents this use for other liturgical apps; the app credits it in the
-info line and here.
+settings sheet and here.
 
 ## Development
 
