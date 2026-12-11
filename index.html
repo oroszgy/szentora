@@ -24,10 +24,30 @@
       -->
       <div id="track">
         <section id="clock-screen" aria-label="Óra">
-          <h1 id="clock">--:--</h1>
-          <p id="date"></p>
-          <p class="note">
-            Váz: a napi olvasmányok, a fényerő és a szentségimádás még nincs bekötve.
+          <div class="clock-main">
+            <span
+              id="liturgical-colour"
+              class="colour-dot"
+              data-token="gold"
+              aria-hidden="true"
+            ></span>
+            <h1 id="clock">--:--</h1>
+            <p id="date"></p>
+            <section
+              id="readings"
+              class="readings"
+              aria-live="polite"
+              aria-label="Mai olvasmányok"
+            ></section>
+          </div>
+          <p class="credit">
+            Adat:
+            <a
+              href="https://github.com/szentjozsefhackathon/napi-lelki-batyu"
+              target="_blank"
+              rel="noreferrer"
+              >Napi Lelki Batyu</a
+            >
           </p>
         </section>
 
