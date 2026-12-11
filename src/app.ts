@@ -108,6 +108,11 @@ export function startApp(): void {
     track.style.transform = `translateX(${clampTrackDx(dx, window.innerWidth)}px)`;
   };
 
+  /** The fallback is the feed's stand-in: never shown on the clock or while mounted. */
+  const paintAdoration = (): void => {
+    offlineBox.hidden = screen !== "adoration" || feedMounted;
+  };
+
   /**
    * Mount the embed on the first visit and keep it mounted; returning to the
    * clock only translates the track, so the stream is not restarted. Offline
@@ -122,13 +127,13 @@ export function startApp(): void {
     frame.allowFullscreen = true;
     feed.append(frame);
     feedMounted = true;
-    offlineBox.hidden = true;
+    paintAdoration();
   };
 
   const unmountFeed = (): void => {
     feed.replaceChildren();
     feedMounted = false;
-    offlineBox.hidden = false;
+    paintAdoration();
   };
 
   /** Keep the screen honest about the network: no network, no iframe. */
@@ -145,12 +150,14 @@ export function startApp(): void {
     paintTrack(-window.innerWidth, true);
     back.hidden = false;
     syncFeed();
+    paintAdoration();
   };
 
   const showClock = (): void => {
     screen = "clock";
     paintTrack(0, true);
     back.hidden = true;
+    paintAdoration();
   };
 
   watchLink.href = ADORATION_WATCH_URL;
