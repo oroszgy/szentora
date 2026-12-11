@@ -14,21 +14,23 @@ video on the adoration screen, and what counts as dark enough depends on the roo
 
 ## Decision
 
-- A fixed, full-viewport black layer with `pointer-events: none` and `z-index` above both screens.
+- A fixed, full-viewport black layer with `pointer-events: none` and `z-index` above every screen.
   It dims the video too, without stealing YouTube's touches.
 - Dragging down increases the dim level, dragging up decreases it, mapped over 60% of the viewport
-  height so a normal thumb movement covers the range.
-- The level is clamped to 0–0.92 and persisted in `localStorage` (`szentora.dim`), shared by both
-  screens: one level for the app, not one per screen.
-- **Double tap** on the clock toggles between full brightness and the **night step**.
+  height so a normal thumb movement covers the range. The drag lives on the clock's page and on the
+  reading pane's top strip (ADR-0009).
+- The level is clamped to 0–0.92 and persisted in `localStorage` (`szentora.dim`), shared by the app's
+  three panes: one level for the app, not one per screen.
+- **Double tap** on the clock toggles between full brightness and the **night step**. It stays the
+  clock's: the reading pane's light is its strip drag (ADR-0009).
 - The **night step is a setting**, default **0.6**, adjustable from 0.2 to 0.92. Global, persisted in
   `localStorage` (`szentora.settings`), and it survives a reload.
 - The **0.92 ceiling is not a setting.** It exists so the screen is never fully black — a black screen
   reads as a crash — and it stays where it is.
-- **Settings have no screen of their own.** A long press (≈600 ms) on the date on the clock screen
-  opens one small sheet over the clock: the night-step slider, its current value and a `kész` button —
-  nothing else. The sheet does not join the horizontal track and does not add a gesture to either axis
-  (ADR-0001).
+- **Settings have no screen of their own.** A long press (≈600 ms) on the date on the clock screen, or
+  on the reading pane's strip (ADR-0009), opens one small sheet over the clock: the night-step slider,
+  its current value and a `kész` button — nothing else. The sheet does not join the horizontal track
+  and does not add a gesture to either axis (ADR-0001).
 
 ## Consequences
 
@@ -36,8 +38,12 @@ video on the adoration screen, and what counts as dark enough depends on the roo
   That is a platform limit, not a bug to fix.
 - Because the veil never receives touches, the YouTube iframe underneath keeps working.
 - The remembered level applies at launch; a user who left the app dark returns to a dark app.
-- The drag exists on the clock screen only: over the feed the iframe owns every touch (ADR-0005). The
-  level set on the clock is what the feed is dimmed with.
+- The drag exists on the clock's page and on the reading pane's top strip; over the feed the iframe
+  owns every touch (ADR-0005), so the feed has no drag at all. One level still covers three panes: the
+  level set on the clock is the level the reading opens at and the level the feed is dimmed with.
+- A drag that begins on the pane's strip dims rather than scrolls: the strip is above the text, where a
+  scroll is least likely to begin, and dragging back undoes it. A drag that begins on the text is the
+  browser's (ADR-0009).
 - A long press on the date is invisible: nothing announces the settings, and a prayer clock wants no
   chrome competing with the time. The cost is discoverability, accepted deliberately.
 - On WebKit a long press on text invites the selection callout, so the app needs

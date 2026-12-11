@@ -5,6 +5,9 @@ The vocabulary of Szentóra, as the data, the app and the ADRs use it.
 **Day** — the liturgical day the clock shows: the celebrations of one Europe/Budapest date, the one
 Mass whose readings are shown, and the day's penance level.
 
+**Day key** — the ISO date (`YYYY-MM-DD`) of a day in Europe/Budapest. It is the identity by which the
+clock's day and a reading's day are named.
+
 **Celebration** — one Mass or office of a day, with its own title (e.g. `Karácsony – Éjféli mise`) and
 its own readings. A weekday usually has one; an optional memorial adds a second; Christmas has four.
 
@@ -12,7 +15,17 @@ its own readings. A weekday usually has one; an optional memorial adds a second;
 consecration day. It is not part of the universal calendar, so the clock never chooses it.
 
 **Reading** — one part of a celebration the clock can show: an olvasmány, szentlecke, zsoltár,
-alleluja or evangélium, together with its reference. A part without a reference is not a reading.
+alleluja or evangélium, with its reference and its upstream text. A part without a reference is not a
+reading. One reading can carry more than one text when two parts share its kind and citation.
+
+**Reading pane** — the screen that shows one reading's full text, the clock's left wing. It opens from
+a line on the clock and is left through `← óra`.
+
+**Held reading** — the day key and the reading the pane captured when it opened. The pane keeps it for
+as long as it is open, and it belongs to that day even after the clock has moved on.
+
+**Stale day** — a day painted on a screen that is no longer the Budapest date. It is named by its own
+date, never as "yesterday" and never as a network state.
 
 **Kind** — which of the five parts a reading is. The order the liturgy reads them in is
 olvasmány/szentlecke, zsoltár, alleluja, evangélium.

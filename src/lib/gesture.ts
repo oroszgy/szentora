@@ -32,7 +32,10 @@ import { clampLevel, levelAfterDrag } from "./dim";
 /** A press becomes a drag once the finger has moved this far. */
 export const MOVE_THRESHOLD_PX = 8;
 
-/** How long a still press on the date must last to open the settings sheet. */
+/**
+ * How long a still press on a long-press surface must last to open the settings
+ * sheet: the clock's date, or the reading pane's strip (#11).
+ */
 export const LONG_PRESS_MS = 600;
 
 /** The longest gap between two taps that still counts as a double tap. */

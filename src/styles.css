@@ -395,7 +395,7 @@ body {
 }
 
 /*
- * The dim layer: a black veil over the whole viewport above both screens. Its
+ * The dim layer: a black veil over the whole viewport above every screen. Its
  * opacity is the dim level (ADR-0003); 0 until the dim ticket sets it. It never
  * takes touches, so gestures reach the screens underneath.
  */

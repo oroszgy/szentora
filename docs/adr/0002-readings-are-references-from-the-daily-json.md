@@ -1,18 +1,19 @@
 # 0002 — Readings are references, read from the per-day JSON at runtime
 
-- **Status:** accepted (references only, runtime fetch, cache and failure policy implemented);
-  provisional (whether a stale day gets a marker — open question 1)
+- **Status:** accepted (runtime fetch, cache and failure policy implemented; the stale day's marker is
+  ADR-0010)
 - **Date:** 2026-12-10
 
 ## Context
 
 The upstream project publishes three shapes: `igenaptar.json` (8 MB raw, 1.45 MB gzipped, a 13-month
-window), `YYYY.json` (a full year), and `YYYY-MM-DD.json` (one day, ~3–5 KB, CORS `*`). The app only
-needs the day's references: `olvasmány`, `zsoltár`, `evangélium` with their citations.
+window), `YYYY.json` (a full year), and `YYYY-MM-DD.json` (one day, 10.7–61 KB — typically 14–22 KB —
+CORS `*`). The clock only needs the day's references: `olvasmány`, `zsoltár`, `evangélium` with their
+citations.
 
 Shipping the full text was considered and rejected for v1: it changes the character of a clock into a
 reader, and it needs a reading UI that v1 does not have. The daily file already carries the full texts,
-so that door stays open.
+so that door stayed open — ADR-0009 took it.
 
 ## Decision
 
@@ -33,3 +34,6 @@ so that door stays open.
 - Data stops existing after 2027-12-10 upstream; the hourly retry plus the last-known-day policy is
   the whole story until upstream extends it.
 - If the upstream shape changes, `normalizeDay` is the only place to touch.
+- The day's text now travels with the references and is stored with them (ADR-0009), and a reading
+  held across midnight keeps the day it came from and is named by that day's date (ADR-0010). The
+  fetch policy above is unchanged by either.

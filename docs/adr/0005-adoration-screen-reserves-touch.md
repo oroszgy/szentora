@@ -16,6 +16,10 @@ the inset reading: header band, video card, footer band. A prototype settled it:
 whole screen and the app's chrome is laid over it, because the interface of a 16:9 embed on a tall
 phone is already mostly black bands, and those bands are the natural home for the time.
 
+The reading pane later became the feed's mirror, one wing on the other side of the clock (ADR-0009):
+a wing whose iframe owns every touch, next to a wing whose page needs its own. That is why the exit is
+one control serving both.
+
 ## Decision
 
 - The adoration screen is the iframe, filling the viewport edge to edge, under the status bar and over
@@ -24,12 +28,13 @@ phone is already mostly black bands, and those bands are the natural home for th
 - The clock sits in the top band: the time, the Hungarian date under it, `pointer-events: none`, above
   the iframe, on a soft scrim.
 - The back control is one of two app-owned targets: a floating `← óra` circle, bottom left, above
-  the iframe. The second is `Megnyitás a YouTube-on`, bottom right, at least 44 px, above the dim
-  layer, present whenever the screen is shown — online and offline alike. It exists because a stream
-  that ends cannot be detected from outside the iframe, so the remedy must not vanish with the offline
-  stand-in (story 47).
-- No gesture layer and no app gestures on this screen. The swipe back and the pull-down dim exist on
-  the clock screen; the dim level set there is what the feed is dimmed with.
+  the iframe. It is also the reading pane's only exit — one pill, both wings, above the veil (ADR-0009).
+  The second is `Megnyitás a YouTube-on`, bottom right, at least 44 px, above the dim layer, present
+  whenever the screen is shown — online and offline alike. It exists because a stream that ends cannot
+  be detected from outside the iframe, so the remedy must not vanish with the offline stand-in
+  (story 47).
+- No gesture layer and no app gestures on this screen. The pull-down dim exists on the clock and on the
+  reading pane's strip; the level set there is what the feed is dimmed with (ADR-0003, ADR-0009).
 - One feed, hardcoded: EWTN Live Eucharistic Adoration (`GBns1m4S1Xk`), mounted on first visit and kept
   mounted so returning is instant.
 - Autoplay is muted (`mute=1&playsinline=1`), because iOS blocks sound on autoplay; sound is a
@@ -46,6 +51,7 @@ phone is already mostly black bands, and those bands are the natural home for th
   not a bigger picture: the letterbox bands are where the clock and the two controls live.
 - The feed owns every touch except the back control and the watch link, so "swipe right to go back" is
   not available while the feed is up. The back control is the way out, and it must stay findable
-  without a gesture.
+  without a gesture. Because the feed cannot have a drag exit, the reading pane does not get one
+  either: `← óra` is the one way back from both wings (ADR-0009).
 - A stream that ends, or an embed YouTube refuses, cannot be detected from outside the iframe: the
   always-present link out is the only remedy. This is the accepted cost of not owning the player.

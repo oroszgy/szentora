@@ -37,7 +37,10 @@ const TRACK_TRANSITION = "transform 240ms ease";
 /** The iframe's Hungarian accessible name (ADR-0005). */
 const ADORATION_FRAME_TITLE = "Élő szentségimádás – EWTN";
 
-/** The screen the track is committed to. The feed and the pane own their own touches. */
+/**
+ * The screen the track is committed to. The feed owns every touch inside it; the
+ * pane owns its text's vertical scroll, while its strip is an app gesture surface.
+ */
 type Screen = "clock" | "adoration" | "reading";
 
 /** localStorage can be absent or throw (private mode); the app works without it. */

@@ -1,14 +1,9 @@
 # Open questions
 
-Decisions taken **provisionally** during the initial grilling. v1 is built against them, but none of
-these should be treated as settled until it is crossed off here and, where it matters, gets an ADR.
-Settled ones move to [Resolved](#resolved) at the bottom.
-
-## 1. Midnight and missing data
-
-Decided: the readings date is the Europe/Budapest date; refetch on date change and on foreground; a
-failure keeps the last known day and retries hourly. **Question:** should a failure show a small marker
-(so a stale day is never mistaken for today's), or stay silent as it is now?
+Decisions taken **provisionally** during the initial grilling and the reading work. The app is built
+against them, but none of these should be treated as settled until it is crossed off here and, where it
+matters, gets an ADR. Settled ones move to [Resolved](#resolved) at the bottom. Numbers stay with their
+questions, so the list starts at 2 and question 1 sits under Resolved.
 
 ## 2. Sound on arrival
 
@@ -17,8 +12,11 @@ the adoration, given the Mass feed would also open silent?
 
 ## 3. Launch state
 
-Decided: always opens on the clock, remembers only the dim level. **Question:** is that still right
-after living with it, or should the app reopen on the screen it was left on?
+Decided: the app opens on the clock, and a foreground return into a new day lands there too; it
+remembers the dim level and the night step, not the screen. **Question:** may the reading pane ever be
+the launch state, and once the pane has been left, should the app remember it — the reading it was on,
+or only the day — across a relaunch or a return later the same day? Closing the pane on every switch
+is a gesture against the reader; remembering it is state the app does not keep.
 
 ## 4. Name
 
@@ -36,8 +34,54 @@ Nothing on the iPhone has been tested yet. Before v1 is called done:
   runs under both.
 - The pull-down dim on real touch, and the long press on the date that opens the settings sheet.
 - The default night step of 0.6 in a dark room, and the 0.92 ceiling against it.
+- The reading at 18 px on a real screen: the Garamond subset, the swap from the serif fallback, the
+  ~47-character measure and the paragraph indent.
+- The pane's strip with the safe-area inset in place: a drag dims, a 600 ms press opens the sheet, and
+  neither is stolen by the scroller.
+- The clock's reading lines as tap targets: a tap opens the pane beside the dim drag, and the target is
+  big enough at 0.92.
+- The fold fade: it shows where the text continues and goes at the end, including after the font swaps.
+- The psalm's superscript tone number (`<sup><small>2</small></sup>`) at 18 px: readable, and not
+  opening the line above it.
+
+## 6. Dynamic Type in the reading
+
+Decided: the pane sets 18 px / 1.6 at a fixed size, and pinch-zoom is off app-wide
+(`user-scalable=no`). **Question:** should the reading follow the iOS text size and the larger
+accessibility sizes? At those sizes the measure stops being ~47 characters and the page becomes another
+one; the pane's scroll absorbs the length, but the column itself is the open part.
+
+## 7. A reading whose text upstream left empty
+
+Decided: a text with nothing readable in it renders no block, so the pane shows its header and no
+sentence; the app does not borrow the clock's failure line for it. **Question:** is a header alone an
+answer, or does the pane owe a quiet line of its own — and in whose voice? 2027 carries no such part
+(every reading with a `ref` has text), so the case is defensive, not observed.
+
+## 8. The clock's reading list as tap targets
+
+Decided: every line on the clock opens its reading, and the line is the target. **Question:** what
+affordance does a line get — nothing today: no underline, no chevron, no pressed state — and how large
+is its hit area under the veil, without turning the clock into a list? The same surface also carries the
+dim drag and the swipe.
+
+## 9. The clock's type
+
+Decided: only the reading is set in EB Garamond; the clock, the date, the references and the pane's
+header are the system sans. **Question:** does the clock keep its own voice, or should the app read as
+one page?
 
 ## Resolved
+
+**Midnight and missing data — a stale day is named by its own date** (2026-12-11, ADR-0010). A screen's
+day is stale exactly when its key is not the current Europe/Budapest date. The clock's date line and the
+reading pane's header then carry that day's own short date (`· febr. 27.`), derived from the key and
+never from a failed fetch, so the marker appears within one tick of midnight and goes when the day
+lands. `tegnap` was rejected — false after a second failed midnight, and permanent after 2027-12-10 —
+and so was a sentence about being offline, which is a claim about the network rather than about the
+text. The pane holds the day it was opened on; a foreground return into a new day settles on the clock;
+a return inside the same day leaves the pane where it was. The refetch and retry policy itself is
+unchanged (ADR-0002).
 
 **Adoration geometry — the feed takes the whole screen** (2026-12-10, ADR-0005). Decided from the
 prototype on branch `prototype/adoration-layout`: variant D, the full-bleed feed with the clock laid
