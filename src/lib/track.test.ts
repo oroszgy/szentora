@@ -9,13 +9,19 @@ describe("clampTrackDx", () => {
     expect(clampTrackDx(-200, VIEWPORT_WIDTH)).toBe(-200);
   });
 
-  it("never drags the clock past its own left edge", () => {
-    expect(clampTrackDx(40, VIEWPORT_WIDTH)).toBe(0);
+  it("lets a rightward drag follow the finger", () => {
+    expect(clampTrackDx(40, VIEWPORT_WIDTH)).toBe(40);
+    expect(clampTrackDx(200, VIEWPORT_WIDTH)).toBe(200);
   });
 
-  it("stops at the adoration screen", () => {
+  it("stops at the adoration screen on the left", () => {
     expect(clampTrackDx(-600, VIEWPORT_WIDTH)).toBe(-VIEWPORT_WIDTH);
     expect(clampTrackDx(-VIEWPORT_WIDTH, VIEWPORT_WIDTH)).toBe(-VIEWPORT_WIDTH);
+  });
+
+  it("stops at the reading pane on the right", () => {
+    expect(clampTrackDx(600, VIEWPORT_WIDTH)).toBe(VIEWPORT_WIDTH);
+    expect(clampTrackDx(VIEWPORT_WIDTH, VIEWPORT_WIDTH)).toBe(VIEWPORT_WIDTH);
   });
 
   it("ignores a nonsense viewport or delta", () => {

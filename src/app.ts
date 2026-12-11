@@ -3,6 +3,7 @@ import { adorationEmbedUrl, adorationView } from "./lib/adoration";
 import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
+import { isStaleDay, type HeldReading } from "./lib/pane";
 import {
   DAY_STORAGE_KEY,
   nextDayState,
@@ -16,9 +17,10 @@ import {
   type Day,
   type DayEvent,
   type DayState,
+  type Reading,
 } from "./lib/readings";
 import * as settings from "./lib/settings";
-import { formatClock, formatHungarianDate, liturgicalDateKey } from "./lib/time";
+import { formatClock, formatHungarianDate, formatShortDay, liturgicalDateKey } from "./lib/time";
 import { clampTrackDx } from "./lib/track";
 import { mountSheet } from "./sheet";
 
@@ -27,14 +29,14 @@ const TICK_MS = 5_000;
 /** One readings attempt may not hang forever; a timed-out attempt counts as failed (ADR-0002). */
 const FETCH_TIMEOUT_MS = 8_000;
 
-/** The slide between the two screens; reduced motion drops it in the stylesheet. */
+/** The slide between the screens; reduced motion drops it in the stylesheet. */
 const TRACK_TRANSITION = "transform 240ms ease";
 
 /** The iframe's Hungarian accessible name (ADR-0005). */
 const ADORATION_FRAME_TITLE = "Élő szentségimádás – EWTN";
 
-/** The screen the track is committed to. The feed owns its own touches. */
-type Screen = "clock" | "adoration";
+/** The screen the track is committed to. The feed and the pane own their own touches. */
+type Screen = "clock" | "adoration" | "reading";
 
 /** localStorage can be absent or throw (private mode); the app works without it. */
 function readStorage(key: string): string | null {
@@ -68,6 +70,10 @@ export function startApp(): void {
   const clockScreen = document.querySelector<HTMLElement>("#clock-screen");
   const dimLayer = document.querySelector<HTMLElement>("#dim-layer");
   const track = document.querySelector<HTMLElement>("#track");
+  const readingStrip = document.querySelector<HTMLElement>("#reading-strip");
+  const readingKind = document.querySelector<HTMLElement>("#reading-kind");
+  const readingRef = document.querySelector<HTMLElement>("#reading-ref");
+  const readingBody = document.querySelector<HTMLElement>("#reading-body");
   const feed = document.querySelector<HTMLElement>("#adoration-feed");
   const offlineBox = document.querySelector<HTMLElement>("#adoration-offline");
   const watchLink = document.querySelector<HTMLAnchorElement>("#adoration-watch-link");
@@ -83,6 +89,10 @@ export function startApp(): void {
     clockScreen === null ||
     dimLayer === null ||
     track === null ||
+    readingStrip === null ||
+    readingKind === null ||
+    readingRef === null ||
+    readingBody === null ||
     feed === null ||
     offlineBox === null ||
     watchLink === null ||
@@ -100,6 +110,23 @@ export function startApp(): void {
   let screen: Screen = "clock";
   let feedMounted = false;
 
+  /**
+   * The text the pane is showing, captured when it opened. It is a value, not
+   * a lookup into the clock's current day: a date change never re-keys it
+   * (#14). Leaving the pane drops it.
+   */
+  let heldReading: HeldReading | null = null;
+
+  /** Which surface owns the current press: the clock's page or the pane's strip. */
+  type GestureSurface = "clock" | "strip";
+  let gestureSurface: GestureSurface = "clock";
+
+  /** The line the current press started on, resolved to a reading on tap (#15). */
+  let pressedReading: HeldReading | null = null;
+
+  /** One rendered line and the reading it stands for; the DOM keeps only the ref. */
+  const readingItems = new WeakMap<HTMLElement, Reading>();
+
   // The inline script in index.html painted this same remembered level before
   // first paint; painting it again keeps the app's copy and the veil in step.
   const paintLevel = (next: number): void => {
@@ -110,20 +137,75 @@ export function startApp(): void {
   paintLevel(level);
 
   /**
-   * Put the track `dx` px from the clock. With `animate` false it tracks the
-   * finger with no transition; a commit or a snap-back slides briefly.
+   * Put the track `dx` px from the clock: negative reveals the feed, positive
+   * the reading pane (#15). The reading pane is the first section in the
+   * markup, so the clock is the middle child and one viewport width of base
+   * offset keeps it in view at dx 0. With `animate` false the track follows
+   * the finger; a commit or a snap-back slides briefly.
    */
   const paintTrack = (dx: number, animate: boolean): void => {
     track.style.transition = animate ? TRACK_TRANSITION : "none";
-    track.style.transform = `translateX(${clampTrackDx(dx, window.innerWidth)}px)`;
+    const px = clampTrackDx(dx, window.innerWidth) - window.innerWidth;
+    track.style.transform = `translateX(${px}px)`;
   };
 
-  /** Where the track rests for the screen it is committed to. */
-  const restingTrackDx = (): number => (screen === "adoration" ? -window.innerWidth : 0);
+  /** Where the track rests, measured from the clock, for the committed screen. */
+  const restingTrackDx = (): number => {
+    switch (screen) {
+      case "reading":
+        return window.innerWidth;
+      case "adoration":
+        return -window.innerWidth;
+      case "clock":
+        return 0;
+    }
+  };
 
   /** The fallback is the feed's stand-in: never shown on the clock or while mounted. */
   const paintAdoration = (): void => {
     offlineBox.hidden = screen !== "adoration" || feedMounted;
+  };
+
+  /**
+   * The pane's fixed one-line header. The body belongs to #16; until a reading
+   * is held the header and the empty scroller say nothing.
+   */
+  const paintReading = (): void => {
+    if (heldReading === null) {
+      readingKind.textContent = "";
+      readingRef.textContent = "";
+      readingBody.replaceChildren();
+      return;
+    }
+    readingKind.textContent = heldReading.reading.kind;
+    readingRef.textContent = heldReading.reading.ref;
+    // A newly opened reading starts at the top of the scroller (#11).
+    readingBody.scrollTop = 0;
+  };
+
+  const showReading = (next: HeldReading): void => {
+    heldReading = next;
+    paintReading();
+    screen = "reading";
+    paintTrack(restingTrackDx(), true);
+    back.hidden = false;
+    watchLink.hidden = true;
+    paintAdoration();
+  };
+
+  /**
+   * A rightward drag has no line under the finger, so the pane opens at the
+   * day's first reading. A day with no readings has no pane to show: the track
+   * settles back on the clock.
+   */
+  const showReadingFromDrag = (): void => {
+    const shown = dayState.shown;
+    const first = shown?.readings[0];
+    if (shown === null || first === undefined) {
+      paintTrack(restingTrackDx(), true);
+      return;
+    }
+    showReading({ dayKey: shown.key, reading: first });
   };
 
   /**
@@ -169,6 +251,8 @@ export function startApp(): void {
 
   const showClock = (): void => {
     screen = "clock";
+    heldReading = null;
+    paintReading();
     paintTrack(restingTrackDx(), true);
     back.hidden = true;
     watchLink.hidden = true;
@@ -206,25 +290,34 @@ export function startApp(): void {
         if (persist) rememberLevel();
         break;
       case "swipe":
+        // The pane's strip has no drag-exit: the pill is the only way back,
+        // exactly as the feed's back control is. Its horizontal drag is inert.
+        if (gestureSurface !== "clock") break;
         if (!persist) {
           paintTrack(intent.dx, false);
           break;
         }
         // Only release decides the screen; the reducer has already applied the
-        // 25% threshold and refused a rightward commit.
-        if (intent.commit) showAdoration();
-        else paintTrack(0, true);
+        // 25% threshold. Leftward is the feed, rightward the reading pane.
+        if (!intent.commit) paintTrack(0, true);
+        else if (intent.dx < 0) showAdoration();
+        else showReadingFromDrag();
         break;
       case "doubleTap":
+        // The night toggle stays the clock's; the pane's dim is the strip drag (#11).
+        if (gestureSurface !== "clock") break;
         paintLevel(dim.toggleNight(level, appSettings.nightStep));
         rememberLevel();
         break;
       case "longPress":
         sheet.open(appSettings.nightStep);
         break;
-      default:
-        // tap has no consumer.
+      case "tap": {
+        const reading = pressedReading;
+        pressedReading = null;
+        if (gestureSurface === "clock" && reading !== null) showReading(reading);
         break;
+      }
     }
   };
 
@@ -249,19 +342,41 @@ export function startApp(): void {
     longPressTimer = null;
   };
 
-  clockScreen.addEventListener("pointerdown", (event) => {
+  /**
+   * The reading line a press started on, captured with the day the clock is
+   * painting. The DOM line shows only the reference, so the rendered list
+   * remembers which reading it stands for (#15).
+   */
+  const readingFromTarget = (event: PointerEvent): HeldReading | null => {
+    const target = event.target;
+    const shown = dayState.shown;
+    if (!(target instanceof Element) || shown === null) return null;
+    const item = target.closest<HTMLElement>(".reading-item");
+    const reading = item === null ? undefined : readingItems.get(item);
+    return reading === undefined ? null : { dayKey: shown.key, reading };
+  };
+
+  /**
+   * One press starts on one surface: the clock's page, or the pane's strip.
+   * The clock dims, swipes and long-presses on the date; the strip keeps the
+   * same dim and press but has no horizontal exit (#11, #15). The text body is
+   * not a surface at all: its vertical axis is the browser's.
+   */
+  const beginPress = (event: PointerEvent, surface: GestureSurface, element: HTMLElement): void => {
     if (!event.isPrimary || event.button !== 0) return;
-    // While the sheet is open the clock takes no gesture: no dim, no double
-    // tap, no second long press. The slider's own touches never reach here.
+    // While the sheet is open nothing takes a gesture: no dim, no double tap,
+    // no second long press. The slider's own touches never reach here.
     if (sheet.isOpen()) return;
-    // Capture keeps the drag alive past the edge of the clock screen. It throws
-    // when the pointer is already gone, which must not lose the press.
+    // Capture keeps the drag alive past the edge of the surface. It throws when
+    // the pointer is already gone, which must not lose the press.
     try {
-      clockScreen.setPointerCapture(event.pointerId);
+      element.setPointerCapture(event.pointerId);
     } catch {
-      // Without capture the drag still works inside the screen's bounds.
+      // Without capture the drag still works inside the surface's bounds.
     }
-    const onDate = isOnDate(event);
+    gestureSurface = surface;
+    const onDate = surface === "clock" ? isOnDate(event) : true;
+    pressedReading = surface === "clock" ? readingFromTarget(event) : null;
     apply(
       gesture.down(gestureState, event.clientX, event.clientY, level, onDate, performance.now()),
     );
@@ -270,9 +385,9 @@ export function startApp(): void {
       longPressTimer = null;
       apply(gesture.hold(gestureState, performance.now()));
     }, gesture.LONG_PRESS_MS);
-  });
+  };
 
-  clockScreen.addEventListener("pointermove", (event) => {
+  const movePress = (event: PointerEvent): void => {
     if (!event.isPrimary) return;
     if (sheet.isOpen()) {
       stopLongPress();
@@ -283,26 +398,39 @@ export function startApp(): void {
     // never stays perfectly still — so the long-press timer must survive it.
     // Only a recognised drag (dim or swipe) clears the timer.
     if (gestureState.phase !== "pressed") stopLongPress();
-  });
+  };
 
-  clockScreen.addEventListener("pointerup", (event) => {
+  const endPress = (event: PointerEvent): void => {
     if (!event.isPrimary) return;
     stopLongPress();
     if (sheet.isOpen()) {
       // The press that opened the sheet must not reopen it or toggle on release.
+      pressedReading = null;
       apply(gesture.cancel(gestureState));
       return;
     }
     apply(gesture.up(gestureState, performance.now()), true);
-  });
+    pressedReading = null;
+  };
 
-  clockScreen.addEventListener("pointercancel", (event) => {
+  const cancelPress = (event: PointerEvent): void => {
     if (!event.isPrimary) return;
     stopLongPress();
+    pressedReading = null;
     apply(gesture.cancel(gestureState));
     // A cancelled drag leaves the track part-way; settle it on the current screen.
     paintTrack(restingTrackDx(), true);
-  });
+  };
+
+  clockScreen.addEventListener("pointerdown", (event) => beginPress(event, "clock", clockScreen));
+  clockScreen.addEventListener("pointermove", movePress);
+  clockScreen.addEventListener("pointerup", endPress);
+  clockScreen.addEventListener("pointercancel", cancelPress);
+
+  readingStrip.addEventListener("pointerdown", (event) => beginPress(event, "strip", readingStrip));
+  readingStrip.addEventListener("pointermove", movePress);
+  readingStrip.addEventListener("pointerup", endPress);
+  readingStrip.addEventListener("pointercancel", cancelPress);
 
   // The viewport width sets both the drag span and the track's far edge. Refresh
   // it while no press is live; the app is portrait-locked, so this only settles
@@ -313,15 +441,27 @@ export function startApp(): void {
     paintTrack(restingTrackDx(), false);
   });
 
+  /**
+   * The clock's date line. When the painted day is not the current Budapest
+   * day, a middot and that day's short date name it (#14). The tail comes from
+   * the held key alone, never from `failed`, so it appears within one tick of
+   * midnight and goes when the new day lands.
+   */
+  const paintDate = (now: Date): string => {
+    const longDate = formatHungarianDate(now);
+    const shown = dayState.shown;
+    const stale = shown !== null && isStaleDay(shown.key, now);
+    date.textContent = stale ? `${longDate} · ${formatShortDay(shown.key)}` : longDate;
+    return longDate;
+  };
+
   const paintTime = (): void => {
     const now = new Date();
     const time = formatClock(now);
-    const longDate = formatHungarianDate(now);
     clock.textContent = time;
-    date.textContent = longDate;
-    // The feed's overlay rides the same tick; the section itself stays labelled.
     feedClock.textContent = time;
-    feedDate.textContent = longDate;
+    // The feed's overlay rides the same tick; the section itself stays labelled.
+    feedDate.textContent = paintDate(now);
   };
 
   const renderMessage = (text: string): void => {
@@ -338,6 +478,7 @@ export function startApp(): void {
       const item = document.createElement("li");
       item.className = "reading-item";
       item.textContent = reading.ref;
+      readingItems.set(item, reading);
       list.append(item);
     }
     readings.replaceChildren(list);
@@ -386,6 +527,9 @@ export function startApp(): void {
     if (dayState.shown !== beforeShown || readingsMessage(dayState) !== beforeMessage) {
       paintReadings();
     }
+    // A newly painted day changes whose date the tail names, not only the
+    // next tick's.
+    if (dayState.shown !== beforeShown) paintDate(new Date());
     if (dayState.shown !== beforeShown && dayState.shown !== null) {
       writeStorage(DAY_STORAGE_KEY, serializeDay(dayState.shown));
     }
@@ -423,6 +567,7 @@ export function startApp(): void {
   // instant and still tells what to read. With nothing remembered the region
   // stays empty: the first fetch is in flight, not a result (story 20).
   paintReadings();
+  paintTrack(restingTrackDx(), false);
 
   tick();
   window.setInterval(tick, TICK_MS);
@@ -454,12 +599,18 @@ export function startApp(): void {
     }
   };
 
-  // One listener for both jobs a foreground return has to do: a night left open
-  // is corrected (ADR-0002) and the browser's dropped wake lock is asked for
-  // again (ADR-0004).
+  // A foreground return has three jobs: a night left open is corrected
+  // (ADR-0002), the browser's dropped wake lock is asked for again (ADR-0004),
+  // and a reading held across midnight gives way to the clock (#14). A return
+  // inside the same day leaves the pane exactly where it was.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
-    dispatchDay({ type: "visible", key: liturgicalDateKey(new Date()), now: Date.now() });
+    const now = new Date();
+    if (screen === "reading" && heldReading !== null && isStaleDay(heldReading.dayKey, now)) {
+      showClock();
+    }
+    dispatchDay({ type: "visible", key: liturgicalDateKey(now), now: now.getTime() });
+    paintTime();
     void requestWakeLock();
   });
   void requestWakeLock();

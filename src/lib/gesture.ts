@@ -8,7 +8,8 @@
  *
  * The long press cannot be noticed by movement alone, so the shell starts a
  * LONG_PRESS_MS timer on `down` and delivers `hold(now)` when it fires. `hold`
- * ignores a press that already moved or that did not start on the date.
+ * ignores a press that already moved or that did not start on a long-press
+ * surface (the clock's date, or the reading pane's strip).
  *
  * One press follows one axis and keeps it: once a horizontal drag is
  * recognised it can never dim, and once a vertical drag is recognised it can
@@ -16,9 +17,10 @@
  *
  * Intents, and who consumes them:
  *   dim       the shell paints `level` and persists it on release
- *   swipe     the track follows `dx`; `commit` is the 25% release decision (#8)
+ *   swipe     the track follows `dx`; `commit` is the 25% release decision (#8).
+ *             Its sign says which wing: left to the feed, right to the pane (#15)
  *   longPress opens the settings sheet (#7)
- *   tap       nothing today; the shell ignores it
+ *   tap       the shell opens the reading line the press started on (#15)
  *   doubleTap the shell toggles the night step
  *
  * On release the reducer reports the gesture's final `dim` or `swipe` intent
@@ -36,7 +38,7 @@ export const LONG_PRESS_MS = 600;
 /** The longest gap between two taps that still counts as a double tap. */
 export const DOUBLE_TAP_MS = 300;
 
-/** A leftward drag released past this share of the viewport width commits. */
+/** A drag released past this share of the viewport width commits, either way. */
 export const SWIPE_COMMIT_FRACTION = 0.25;
 
 export type GestureIntent =
@@ -61,7 +63,10 @@ export type GestureState = {
   /** Horizontal delta of the current press, in px (negative is leftwards). */
   dx: number;
   downAt: number;
-  /** Whether the press began on the date, the only place a long press is heard. */
+  /**
+   * Whether the press began on a long-press surface: the clock's date or the
+   * reading pane's strip (#11).
+   */
   onDate: boolean;
   /** Release time of the last unpaired tap, for double-tap pairing. */
   lastTapUpAt: number | null;
@@ -180,10 +185,11 @@ export function up(state: GestureState, now: number): GestureResult {
   }
 
   if (state.phase === "swipe") {
-    // Only a leftward release advances: there is no screen to the right of the
-    // clock. (The feed owns its touches, so there is no swipe back from it.)
+    // Either direction can commit past the threshold: leftwards to the feed,
+    // rightwards to the reading pane (#15). The feed owns its own touches, so
+    // there is no swipe back from it.
     const commit =
-      state.viewportWidth > 0 && state.dx <= -state.viewportWidth * SWIPE_COMMIT_FRACTION;
+      state.viewportWidth > 0 && Math.abs(state.dx) >= state.viewportWidth * SWIPE_COMMIT_FRACTION;
     return {
       state: { ...state, phase: "idle", lastTapUpAt: null },
       intent: { type: "swipe", dx: state.dx, commit },
@@ -195,8 +201,8 @@ export function up(state: GestureState, now: number): GestureResult {
 
 /**
  * The shell's long-press timer fired. It only lands while the press is still
- * still, it started on the date, and LONG_PRESS_MS has really passed. A held
- * press is not a tap, so release produces nothing.
+ * still, it started on a long-press surface, and LONG_PRESS_MS has really
+ * passed. A held press is not a tap, so release produces nothing.
  */
 export function hold(state: GestureState, now: number): GestureResult {
   if (state.phase !== "pressed" || !state.onDate) return { state, intent: null };

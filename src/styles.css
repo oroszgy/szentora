@@ -42,8 +42,8 @@ body {
 }
 
 /*
- * The viewport frame. Full height, clipped: the track overflows to the right by
- * one screen, and nothing may scroll horizontally.
+ * The viewport frame. Full height, clipped: the track overflows by one screen
+ * on either side, and nothing may scroll horizontally.
  */
 #app {
   position: relative;
@@ -53,11 +53,12 @@ body {
 }
 
 /*
- * The horizontal track: two full-viewport screens side by side. Its children
- * flex past its own width, so the adoration screen sits offscreen and is clipped
- * by #app rather than hidden. The shell translates this element: no transition
- * while a finger drags it, a short slide on commit or snap-back. Reduced motion
- * drops the slide below.
+ * The horizontal track: three full-viewport screens side by side, the reading
+ * pane first in the markup and the clock in the middle. Its children flex past
+ * its own width, so both wings sit offscreen and are clipped by #app rather
+ * than hidden. The shell translates this element: no transition while a finger
+ * drags it, a short slide on commit or snap-back. Reduced motion drops the
+ * slide below.
  */
 #track {
   position: absolute;
@@ -65,12 +66,78 @@ body {
   z-index: var(--z-screens);
   display: flex;
   transition: none;
+  /* The clock is the middle screen: before the shell measures the viewport,
+     -100% of the track's own width shows it, never the reading wing. */
+  transform: translateX(-100%);
 }
 
 @media (prefers-reduced-motion: reduce) {
   #track {
     transition: none !important;
   }
+}
+
+/*
+ * The reading pane: a fixed strip and a native scroller (#11, #15). It is the
+ * track's left-hand screen in the markup; the shell's base offset puts the
+ * clock in the middle, so dragging the clock rightwards reveals this pane.
+ */
+#reading-screen {
+  flex: 0 0 100%;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--bg);
+  text-align: left;
+}
+
+/*
+ * The strip: the safe-area inset plus the one-line header. It is the pane's
+ * gesture surface — the clock's dim maths and 600 ms press live here (#11) —
+ * so a drag that starts here costs no text and never scrolls.
+ */
+.reading-strip {
+  padding: calc(env(safe-area-inset-top) + 0.95rem) 1.5rem 0.85rem;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+/* The header speaks in the clock's voice: lowercase, one line, muted (#10). */
+.reading-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.reading-ref {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/*
+ * The reading's body (#16): a native vertical scroller, so vertical movement
+ * here is the page's, never light (#11). The shell leaves it empty until a
+ * reading is held; the bottom padding keeps the last line above the floating
+ * pill.
+ */
+.reading-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 0 1.5rem calc(env(safe-area-inset-bottom) + 5rem);
+  -webkit-touch-callout: none;
+  scrollbar-width: none;
+}
+
+.reading-body::-webkit-scrollbar {
+  display: none;
 }
 
 /*
@@ -182,10 +249,11 @@ body {
 }
 
 /*
- * The two app-owned controls over the feed: the way back bottom left and the
- * link out bottom right (ADR-0005, story 47). Both are part of the app-owned
- * controls layer, above the dim layer, because a control you cannot find at
- * 0.92 is not a control.
+ * The app-owned controls over the feed and the reading pane: the way back
+ * bottom left, the link out bottom right (ADR-0005, #15, story 47). Both are
+ * part of the app-owned controls layer, above the dim layer, because a control
+ * you cannot find at 0.92 is not a control. The same back pill serves both
+ * wings.
  */
 #back-control,
 #adoration-watch-link {

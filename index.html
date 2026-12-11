@@ -18,11 +18,30 @@
   <body>
     <main id="app">
       <!--
-        ADR-0001: one horizontal track holds both full-screen screens. The clock is
-        the entry point; the adoration screen waits one screen to the right, clipped
-        by #app rather than hidden. The swipe ticket only has to translate #track.
+        ADR-0001: one horizontal track holds the app's screens. The clock is
+        the entry point and the middle of the track: the reading pane waits one
+        screen to its left in the markup (revealed by dragging the clock
+        rightwards, #15), the adoration screen one screen to its right (revealed
+        by dragging leftwards). The shell translates #track; #app clips it.
       -->
       <div id="track">
+        <!--
+          #15: the reading pane's host and chrome only. The fixed top strip is
+          the pane's gesture surface — the clock's dim drag and long press live
+          here (#11) — and the scroller under it is the reading's, native and
+          empty until #16 renders the text. Its way out is the same floating
+          pill as the feed's, above the veil.
+        -->
+        <section id="reading-screen" aria-label="Olvasmány">
+          <header id="reading-strip" class="reading-strip">
+            <p class="reading-header">
+              <span id="reading-kind"></span>
+              <span id="reading-ref" class="reading-ref"></span>
+            </p>
+          </header>
+          <div id="reading-body" class="reading-body"></div>
+        </section>
+
         <section id="clock-screen" aria-label="Óra">
           <div class="clock-main">
             <h1 id="clock">--:--</h1>
@@ -39,10 +58,10 @@
         </section>
 
         <!--
-          ADR-0005: the second screen is the EWTN feed, full bleed. The shell
-          mounts the iframe on the first visit and keeps it mounted, so coming
-          back from the clock is instant. Offline there is no iframe at all:
-          a quiet line and a link out replace it.
+          ADR-0005: the track's right-hand screen is the EWTN feed, full bleed.
+          The shell mounts the iframe on the first visit and keeps it mounted, so
+          coming back from the clock is instant. Offline there is no iframe at
+          all: a quiet line and a link out replace it.
         -->
         <section id="adoration-screen" aria-label="Élő szentségimádás">
           <div id="adoration-feed"></div>
@@ -68,9 +87,10 @@
       <div id="dim-layer" aria-hidden="true"></div>
 
       <!--
-        ADR-0005: the two app-owned controls over the feed — the way back bottom
-        left, the link out bottom right — above the dim layer so they stay
-        findable at any dim level. The feed owns every other touch.
+        ADR-0005, #15: the app-owned controls over the feed and the reading
+        pane — the way back bottom left, the link out bottom right — above the
+        dim layer so they stay findable at any dim level. The wings own every
+        other touch, and the same `← óra` pill serves both.
       -->
       <button id="back-control" type="button" aria-label="Vissza az órához" hidden>← óra</button>
       <a id="adoration-watch-link" target="_blank" rel="noopener noreferrer" hidden
