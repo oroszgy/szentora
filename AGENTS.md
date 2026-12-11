@@ -74,3 +74,17 @@ way `src/lib/time.ts` was added: test first, then wire it in `src/app.ts`.
 Three things a desktop cannot prove: the wake lock inside the installed app, the YouTube iframe inside
 standalone mode (autoplay, controls, fullscreen takeover), and the safe-area layout. Check them on the
 iPhone once those pieces exist.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues at `oroszgy/szentora`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical roles, label strings equal to their names. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
