@@ -85,6 +85,9 @@ body {
   justify-items: center;
   gap: 1.25rem;
   padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
+  /* The clock owns the vertical drag: no scrolling, selection or callout (ADR-0003). */
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 
 /* The clock, date and readings as one centred block; the credit sits below it. */
@@ -195,22 +198,9 @@ body {
   gap: 0.85rem;
   width: 100%;
   max-width: 22rem;
-  /*
-   * Christmas's four Masses are the one day that outgrows a short iPhone.
-   * Keep the clock and credit in place and let only the readings scroll in
-   * the space that is left.
-   */
-  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16rem);
   margin-top: 0.25rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
   font-size: clamp(0.8rem, 3.2vw, 0.95rem);
   line-height: 1.45;
-}
-
-.readings::-webkit-scrollbar {
-  display: none;
 }
 
 .reading-group {
@@ -263,6 +253,47 @@ body {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
+}
+
+/*
+ * A short iPhone (SE, 667 pt) cannot hold the clock at full size and a four-
+ * Mass Christmas at once. Tighten the stack rather than clipping a celebration.
+ */
+@media (max-height: 720px) {
+  #clock-screen {
+    gap: 0.75rem;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  }
+
+  .clock-main {
+    gap: 0.45rem;
+  }
+
+  #clock {
+    font-size: clamp(3.25rem, 22vw, 8rem);
+  }
+
+  .readings {
+    gap: 0.55rem;
+    font-size: 0.7rem;
+    line-height: 1.35;
+  }
+
+  .reading-group {
+    gap: 0.1rem;
+  }
+
+  .reading-list {
+    gap: 0;
+  }
+
+  .reading-title {
+    font-size: 0.78em;
+  }
+
+  .credit {
+    font-size: 0.6rem;
+  }
 }
 
 .note {
