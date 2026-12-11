@@ -29,14 +29,38 @@
           <p class="note">Váz: a napi olvasmányok és a szentségimádás még nincs bekötve.</p>
         </section>
 
-        <!-- ADR-0001: the second screen; it becomes reachable with the gesture work. -->
+        <!--
+          ADR-0005: the second screen is the EWTN feed, full bleed. The shell
+          mounts the iframe on the first visit and keeps it mounted, so coming
+          back from the clock is instant. Offline there is no iframe at all:
+          a quiet line and a link out replace it.
+        -->
         <section id="adoration-screen" aria-label="Élő szentségimádás">
-          <p class="note">Élő szentségimádás — bekötésre vár.</p>
+          <div id="adoration-feed"></div>
+
+          <!-- The clock in the top letterbox band, inert to touches (ADR-0005). -->
+          <div class="adoration-overlay" aria-hidden="true">
+            <span id="adoration-clock">--:--</span>
+            <span id="adoration-date"></span>
+          </div>
+
+          <!-- Shown while the embed is not mounted; the shell fills in the link. -->
+          <div id="adoration-offline">
+            <p>Nincs hálózat — az élő szentségimádás most nem érhető el.</p>
+            <a id="adoration-watch-link" target="_blank" rel="noreferrer">Megnyitás a YouTube-on</a>
+          </div>
         </section>
       </div>
 
       <!-- ADR-0003: a full-viewport black veil above both screens; opacity is the dim level. -->
       <div id="dim-layer" aria-hidden="true"></div>
+
+      <!--
+        ADR-0005: the feed's only app-owned control. It sits above the dim layer
+        with the sheet host, so the way out of the feed stays findable; the feed
+        itself owns every other touch.
+      -->
+      <button id="back-control" type="button" aria-label="Vissza az órához" hidden>← óra</button>
 
       <!-- ADR-0003: empty slot for the settings sheet, above the dim layer. -->
       <div id="sheet-host"></div>

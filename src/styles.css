@@ -8,7 +8,7 @@
   /*
    * The app's stacking ladder. Extend it by naming a new layer here, never by
    * guessing a z-index next to an existing one:
-   *   screens (base)  ->  dim layer  ->  app-owned controls (sheet host, later the back control)
+   *   screens (base) -> dim layer -> app-owned controls (sheet host, back control)
    */
   --z-screens: 0;
   --z-dim: 100;
@@ -54,13 +54,22 @@ body {
 /*
  * The horizontal track: two full-viewport screens side by side. Its children
  * flex past its own width, so the adoration screen sits offscreen and is clipped
- * by #app rather than hidden. The swipe ticket translates this element by 100%.
+ * by #app rather than hidden. The shell translates this element: no transition
+ * while a finger drags it, a short slide on commit or snap-back. Reduced motion
+ * drops the slide below.
  */
 #track {
   position: absolute;
   inset: 0;
   z-index: var(--z-screens);
   display: flex;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #track {
+    transition: none !important;
+  }
 }
 
 /*
@@ -81,13 +90,125 @@ body {
   -webkit-touch-callout: none;
 }
 
-/* The second screen, parked one full viewport to the right, offscreen. */
+/*
+ * The adoration screen: the feed fills the section edge to edge, under the
+ * status bar and over the home indicator (ADR-0005). Everything else is laid
+ * over it.
+ */
 #adoration-screen {
   flex: 0 0 100%;
   height: 100%;
+  position: relative;
+  overflow: hidden;
+  background: #000;
+}
+
+/* The mount point: the shell appends the YouTube iframe here on the first visit. */
+#adoration-feed {
+  position: absolute;
+  inset: 0;
+}
+
+#adoration-feed iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+}
+
+/*
+ * The clock in the top letterbox band, on a soft scrim above the iframe and
+ * below the dim layer. It never takes touches, so YouTube's chrome and controls
+ * keep working underneath (ADR-0005).
+ */
+.adoration-overlay {
+  position: absolute;
+  inset: 0 0 auto;
   display: grid;
-  place-items: center;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: calc(env(safe-area-inset-top) + 0.75rem) 1.5rem 2.75rem;
+  background: linear-gradient(180deg, rgb(0 0 0 / 62%), rgb(0 0 0 / 28%) 65%, rgb(0 0 0 / 0%));
+  pointer-events: none;
+  text-align: center;
+}
+
+#adoration-clock {
+  font-size: clamp(2.5rem, 14vw, 3.75rem);
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+#adoration-date {
+  font-size: clamp(0.75rem, 3.2vw, 0.95rem);
+  color: rgb(242 236 225 / 78%);
+}
+
+/*
+ * The offline stand-in for the embed: a quiet line and the link out. Only one
+ * of it and the iframe is ever present; the shell toggles `hidden`.
+ */
+#adoration-offline {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1rem;
+  height: 100%;
   padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
+  text-align: center;
+  color: var(--muted);
+}
+
+#adoration-offline p {
+  margin: 0;
+  max-width: 20rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+#adoration-watch-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  color: var(--ink);
+  font-size: 0.9rem;
+  text-underline-offset: 0.2em;
+}
+
+/*
+ * The way out of the feed, bottom left and clear of the home indicator. It is
+ * part of the app-owned controls layer, above the dim layer, because a control
+ * you cannot find at 0.92 is not a way out (ADR-0005).
+ */
+#back-control {
+  position: fixed;
+  left: calc(env(safe-area-inset-left) + 1rem);
+  bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  z-index: var(--z-app-controls);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.65rem 1.05rem;
+  border: 1px solid rgb(242 236 225 / 22%);
+  border-radius: 999px;
+  background: rgb(8 8 10 / 55%);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+#back-control:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 /*
