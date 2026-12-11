@@ -127,6 +127,14 @@ describe("long press", () => {
     expect(g.up(1_900)).toBeNull();
   });
 
+  it("survives a jitter under the movement threshold", () => {
+    const g = gesture();
+    g.down(100, 300, 0, true, 1_000);
+    expect(g.move(103, 304, 1_200)).toBeNull();
+    expect(g.state().phase).toBe("pressed");
+    expect(g.hold(1_600)).toEqual({ type: "longPress" });
+  });
+
   it("never fires off the date", () => {
     const g = gesture();
     g.down(100, 300, 0, false, 1_000);

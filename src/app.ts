@@ -121,8 +121,8 @@ export function startApp(): void {
   };
 
   // The shell's half of the long press: `hold` can only notice that the finger
-  // stayed still, so the timer lives here. Any movement or release on the clock
-  // clears it before it can fire.
+  // stayed still, so the timer lives here. A drag past MOVE_THRESHOLD_PX or a
+  // release on the clock clears it before it can fire.
   let longPressTimer: number | null = null;
   const stopLongPress = (): void => {
     if (longPressTimer === null) return;
@@ -155,9 +155,15 @@ export function startApp(): void {
 
   clockScreen.addEventListener("pointermove", (event) => {
     if (!event.isPrimary) return;
-    stopLongPress();
-    if (sheet.isOpen()) return;
+    if (sheet.isOpen()) {
+      stopLongPress();
+      return;
+    }
     apply(gesture.move(gestureState, event.clientX, event.clientY, performance.now()));
+    // A drift under MOVE_THRESHOLD_PX keeps the press `pressed` — a real finger
+    // never stays perfectly still — so the long-press timer must survive it.
+    // Only a recognised drag (dim or swipe) clears the timer.
+    if (gestureState.phase !== "pressed") stopLongPress();
   });
 
   clockScreen.addEventListener("pointerup", (event) => {
