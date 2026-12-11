@@ -17,16 +17,31 @@
   </head>
   <body>
     <main id="app">
-      <section id="clock-screen" aria-label="Óra">
-        <h1 id="clock">--:--</h1>
-        <p id="date"></p>
-        <p class="note">Váz: a napi olvasmányok, a fényerő és a szentségimádás még nincs bekötve.</p>
-      </section>
+      <!--
+        ADR-0001: one horizontal track holds both full-screen screens. The clock is
+        the entry point; the adoration screen waits one screen to the right, clipped
+        by #app rather than hidden. The swipe ticket only has to translate #track.
+      -->
+      <div id="track">
+        <section id="clock-screen" aria-label="Óra">
+          <h1 id="clock">--:--</h1>
+          <p id="date"></p>
+          <p class="note">
+            Váz: a napi olvasmányok, a fényerő és a szentségimádás még nincs bekötve.
+          </p>
+        </section>
 
-      <!-- ADR-0001: the second screen; it becomes reachable with the gesture work. -->
-      <section id="adoration-screen" aria-label="Élő szentségimádás" hidden>
-        <p class="note">Élő szentségimádás — bekötésre vár.</p>
-      </section>
+        <!-- ADR-0001: the second screen; it becomes reachable with the gesture work. -->
+        <section id="adoration-screen" aria-label="Élő szentségimádás">
+          <p class="note">Élő szentségimádás — bekötésre vár.</p>
+        </section>
+      </div>
+
+      <!-- ADR-0003: a full-viewport black veil above both screens; opacity is the dim level. -->
+      <div id="dim-layer" aria-hidden="true"></div>
+
+      <!-- ADR-0003: empty slot for the settings sheet, above the dim layer. -->
+      <div id="sheet-host"></div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

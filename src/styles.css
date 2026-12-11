@@ -4,6 +4,15 @@
   --ink: #f2ece1;
   --muted: #8f887c;
   --quiet: #6b655c;
+
+  /*
+   * The app's stacking ladder. Extend it by naming a new layer here, never by
+   * guessing a z-index next to an existing one:
+   *   screens (base)  ->  dim layer  ->  app-owned controls (sheet host, later the back control)
+   */
+  --z-screens: 0;
+  --z-dim: 100;
+  --z-app-controls: 200;
 }
 
 * {
@@ -19,25 +28,89 @@ body {
 body {
   background: var(--bg);
   color: var(--ink);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * The viewport frame. Full height, clipped: the track overflows to the right by
+ * one screen, and nothing may scroll horizontally.
+ */
 #app {
-  min-height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
   text-align: center;
 }
 
+/*
+ * The horizontal track: two full-viewport screens side by side. Its children
+ * flex past its own width, so the adoration screen sits offscreen and is clipped
+ * by #app rather than hidden. The swipe ticket translates this element by 100%.
+ */
+#track {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-screens);
+  display: flex;
+}
+
+/*
+ * One screen of the track and of the viewport. The clock content is centred in
+ * the padded box, so the safe-area insets keep it clear of the notch and the
+ * home indicator exactly as before.
+ */
 #clock-screen {
+  flex: 0 0 100%;
+  height: 100%;
   display: grid;
   justify-items: center;
+  align-content: center;
   gap: 0.75rem;
+  padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
+}
+
+/* The second screen, parked one full viewport to the right, offscreen. */
+#adoration-screen {
+  flex: 0 0 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
+}
+
+/*
+ * The dim layer: a black veil over the whole viewport above both screens. Its
+ * opacity is the dim level (ADR-0003); 0 until the dim ticket sets it. It never
+ * takes touches, so gestures reach the screens underneath.
+ */
+#dim-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dim);
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/*
+ * The settings-sheet host: an empty slot above the dim layer for the night-step
+ * sheet (ADR-0003). It is inert while empty; the sheet it later holds re-enables
+ * pointer events on itself.
+ */
+#sheet-host {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-app-controls);
+  pointer-events: none;
 }
 
 #clock {
