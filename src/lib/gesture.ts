@@ -120,7 +120,7 @@ export function down(
  * The finger moved. Below MOVE_THRESHOLD_PX it is still a press; at or past it
  * the press locks onto an axis, and only a vertical drag yields a dim level.
  */
-export function move(state: GestureState, x: number, y: number, _now: number): GestureResult {
+export function move(state: GestureState, x: number, y: number): GestureResult {
   if (state.phase === "idle" || state.phase === "held") return { state, intent: null };
 
   const dx = x - state.startX;

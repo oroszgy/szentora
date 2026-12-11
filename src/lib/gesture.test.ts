@@ -31,7 +31,7 @@ function gesture() {
     state: () => state,
     down: (x: number, y: number, level = 0, onDate = false, now = 1_000) =>
       step(down(state, x, y, level, onDate, now)),
-    move: (x: number, y: number, now = 1_050) => step(move(state, x, y, now)),
+    move: (x: number, y: number) => step(move(state, x, y)),
     up: (now = 1_100) => step(up(state, now)),
     hold: (now = 1_600) => step(hold(state, now)),
     cancel: () => step(cancel(state)),
@@ -137,7 +137,7 @@ describe("long press", () => {
   it("survives a jitter under the movement threshold", () => {
     const g = gesture();
     g.down(100, 300, 0, true, 1_000);
-    expect(g.move(103, 304, 1_200)).toBeNull();
+    expect(g.move(103, 304)).toBeNull();
     expect(g.state().phase).toBe("pressed");
     expect(g.hold(1_600)).toEqual({ type: "longPress" });
   });
@@ -152,7 +152,7 @@ describe("long press", () => {
   it("is cancelled by movement before 600 ms", () => {
     const g = gesture();
     g.down(100, 300, 0, true, 1_000);
-    expect(g.move(100, 310, 1_200)?.type).toBe("dim");
+    expect(g.move(100, 310)?.type).toBe("dim");
     expect(g.hold(1_700)).toBeNull();
     expect(g.up(1_800)?.type).toBe("dim");
   });
@@ -187,7 +187,7 @@ describe("double tap", () => {
     g.down(100, 300, 0, false, 1_000);
     expect(g.up(1_040)).toEqual({ type: "tap" });
     g.down(100, 300, 0, false, 1_200);
-    expect(g.move(100, 320, 1_220)?.type).toBe("dim");
+    expect(g.move(100, 320)?.type).toBe("dim");
     expect(g.up(1_240)?.type).toBe("dim");
     g.down(100, 300, 0, false, 1_400);
     expect(g.up(1_440)).toEqual({ type: "tap" });
@@ -208,7 +208,7 @@ describe("cancel", () => {
   it("drops the press without an intent", () => {
     const g = gesture();
     g.down(100, 300, 0.3, true, 1_000);
-    g.move(100, 340, 1_100);
+    g.move(100, 340);
     expect(g.cancel()).toBeNull();
     expect(g.up(1_200)).toBeNull();
     expect(g.hold(1_700)).toBeNull();
@@ -219,7 +219,7 @@ describe("purity", () => {
   it("returns a new state and leaves the previous one untouched", () => {
     const initial = initialGestureState(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
     const pressed = down(initial, 100, 300, 0.2, false, 1_000);
-    const dragged = move(pressed.state, 100, 540, 1_100);
+    const dragged = move(pressed.state, 100, 540);
     expect(pressed.state.phase).toBe("pressed");
     expect(pressed.state.level).toBe(0.2);
     expect(dragged.state.phase).toBe("dim");

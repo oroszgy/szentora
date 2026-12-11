@@ -23,7 +23,8 @@ the readings are identical, which would render them twice.
 
 ## Consequences
 
-- Normal days render one title line and three references; Christmas renders two or three blocks.
+- Normal days render one title line and three references; Christmas can render up to four blocks now
+  that upstream carries the four Masses, and most other multi-celebration days render two.
 - Merging is a refinement of "stack all" rather than a departure: no celebration loses its title, and
   no reading is hidden.
 - The colour dot uses upstream's Hungarian colour words (`fehér`, `lila`, `zöld`, `piros`,

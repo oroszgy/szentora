@@ -1,8 +1,8 @@
 # Open questions
 
-Decisions taken **provisionally** during the initial grilling. None of them is built yet — the stub
-paints the time and nothing else — and none should be treated as settled until it is crossed off here
-and, where it matters, gets an ADR. Settled ones move to [Resolved](#resolved) at the bottom.
+Decisions taken **provisionally** during the initial grilling. v1 is built against them, but none of
+these should be treated as settled until it is crossed off here and, where it matters, gets an ADR.
+Settled ones move to [Resolved](#resolved) at the bottom.
 
 ## 1. Midnight and missing data
 

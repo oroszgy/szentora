@@ -26,8 +26,9 @@ video on the adoration screen, and what counts as dark enough depends on the roo
 - The **0.92 ceiling is not a setting.** It exists so the screen is never fully black — a black screen
   reads as a crash — and it stays where it is.
 - **Settings have no screen of their own.** A long press (≈600 ms) on the date on the clock screen
-  opens one small sheet over the clock: the night-step slider and nothing else. The sheet does not
-  join the horizontal track and does not add a gesture to either axis (ADR-0001).
+  opens one small sheet over the clock: the night-step slider, its current value and a `kész` button —
+  nothing else. The sheet does not join the horizontal track and does not add a gesture to either axis
+  (ADR-0001).
 
 ## Consequences
 
@@ -40,7 +41,8 @@ video on the adoration screen, and what counts as dark enough depends on the roo
 - A long press on the date is invisible: nothing announces the settings, and a prayer clock wants no
   chrome competing with the time. The cost is discoverability, accepted deliberately.
 - On WebKit a long press on text invites the selection callout, so the app needs
-  `-webkit-touch-callout: none`; the long press must also cancel as soon as the finger moves, since a
-  moving finger is the dim drag.
+  `-webkit-touch-callout: none`. The long press cancels once movement crosses the 8 px press/drag
+  threshold — a real dim drag — while sub-threshold finger jitter keeps the press alive, because a
+  real finger never stays perfectly still.
 - With the default 0.6 the night step is a dim screen rather than a near-black one — the video stays
   watchable. A user who wants the old behaviour sets 0.85.
