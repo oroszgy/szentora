@@ -26,9 +26,7 @@
         <section id="clock-screen" aria-label="Óra">
           <h1 id="clock">--:--</h1>
           <p id="date"></p>
-          <p class="note">
-            Váz: a napi olvasmányok, a fényerő és a szentségimádás még nincs bekötve.
-          </p>
+          <p class="note">Váz: a napi olvasmányok és a szentségimádás még nincs bekötve.</p>
         </section>
 
         <!-- ADR-0001: the second screen; it becomes reachable with the gesture work. -->
@@ -43,6 +41,28 @@
       <!-- ADR-0003: empty slot for the settings sheet, above the dim layer. -->
       <div id="sheet-host"></div>
     </main>
+
+    <!--
+      ADR-0003: apply the remembered dim level before first paint, so the app
+      opens as dark as it was left instead of flashing full brightness. A
+      deferred module runs too late for that, so this classic script runs while
+      the body is still parsing. It duplicates dim.ts's clamp deliberately: an
+      inline script cannot import a module.
+    -->
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem("szentora.dim");
+          var level = raw === null || raw.trim() === "" ? 0 : Number(raw);
+          if (!Number.isFinite(level)) level = 0;
+          level = Math.min(0.92, Math.max(0, level));
+          var layer = document.getElementById("dim-layer");
+          if (layer !== null) layer.style.opacity = String(level);
+        } catch (error) {
+          /* No localStorage: open at full brightness. */
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

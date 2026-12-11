@@ -76,6 +76,9 @@ body {
   align-content: center;
   gap: 0.75rem;
   padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
+  /* The clock owns the vertical drag: no scrolling, selection or callout (ADR-0003). */
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 
 /* The second screen, parked one full viewport to the right, offscreen. */
