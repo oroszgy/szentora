@@ -29,7 +29,7 @@
           #15: the reading pane's host and chrome only. The fixed top strip is
           the pane's gesture surface — the clock's dim drag and long press live
           here (#11) — and the scroller under it is the reading's, native and
-          empty until #16 renders the text. Its way out is the same floating
+          filled from the held text (#16). Its way out is the same floating
           pill as the feed's, above the veil.
         -->
         <section id="reading-screen" aria-label="Olvasmány">
@@ -37,9 +37,13 @@
             <p class="reading-header">
               <span id="reading-kind"></span>
               <span id="reading-ref" class="reading-ref"></span>
+              <!-- The held day's own date, when it is not the Budapest date (#14). -->
+              <span id="reading-stale" class="reading-stale"></span>
             </p>
           </header>
           <div id="reading-body" class="reading-body"></div>
+          <!-- The fold fade: the page continues below, until it does not (#13). -->
+          <div id="reading-fade" class="reading-fade" aria-hidden="true"></div>
         </section>
 
         <section id="clock-screen" aria-label="Óra">

@@ -5,6 +5,7 @@ import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
 import { isStaleDay, type HeldReading } from "./lib/pane";
 import {
+  breakStyle,
   DAY_STORAGE_KEY,
   nextDayState,
   normalizeDay,
@@ -19,6 +20,7 @@ import {
   type DayState,
   type Reading,
 } from "./lib/readings";
+import { readingBlocks, type InlineNode } from "./lib/sanitize";
 import * as settings from "./lib/settings";
 import { formatClock, formatHungarianDate, formatShortDay, liturgicalDateKey } from "./lib/time";
 import { clampTrackDx } from "./lib/track";
@@ -73,7 +75,9 @@ export function startApp(): void {
   const readingStrip = document.querySelector<HTMLElement>("#reading-strip");
   const readingKind = document.querySelector<HTMLElement>("#reading-kind");
   const readingRef = document.querySelector<HTMLElement>("#reading-ref");
+  const readingStale = document.querySelector<HTMLElement>("#reading-stale");
   const readingBody = document.querySelector<HTMLElement>("#reading-body");
+  const readingFade = document.querySelector<HTMLElement>("#reading-fade");
   const feed = document.querySelector<HTMLElement>("#adoration-feed");
   const offlineBox = document.querySelector<HTMLElement>("#adoration-offline");
   const watchLink = document.querySelector<HTMLAnchorElement>("#adoration-watch-link");
@@ -92,7 +96,9 @@ export function startApp(): void {
     readingStrip === null ||
     readingKind === null ||
     readingRef === null ||
+    readingStale === null ||
     readingBody === null ||
+    readingFade === null ||
     feed === null ||
     offlineBox === null ||
     watchLink === null ||
@@ -167,20 +173,102 @@ export function startApp(): void {
   };
 
   /**
-   * The pane's fixed one-line header. The body belongs to #16; until a reading
-   * is held the header and the empty scroller say nothing.
+   * Upstream's reading text as DOM (#16). The sanitizer has already decided
+   * what survives, so this only turns its tree into nodes: a text node, a
+   * `<br>`, or an emphasis element wrapping its children. Nothing upstream
+   * text is ever assigned to `innerHTML`.
    */
-  const paintReading = (): void => {
-    if (heldReading === null) {
+  const inlineNodes = (nodes: InlineNode[]): DocumentFragment => {
+    const fragment = document.createDocumentFragment();
+    for (const node of nodes) {
+      if (node.type === "text") {
+        fragment.append(document.createTextNode(node.value));
+      } else if (node.type === "br") {
+        fragment.append(document.createElement("br"));
+      } else {
+        const element = document.createElement(node.tag);
+        element.append(inlineNodes(node.children));
+        fragment.append(element);
+      }
+    }
+    return fragment;
+  };
+
+  /**
+   * The held reading's body: one paragraph per `<br>`, or one line per `<br>` in
+   * a flattened psalm (#10). Two texts under the one header follow each other
+   * with a paragraph gap; a text upstream left empty shows nothing at all
+   * rather than an invented line (#16).
+   */
+  const renderReadingBody = (reading: Reading): void => {
+    const flat = breakStyle(reading.kind) === "line";
+    const texts: HTMLElement[] = [];
+
+    for (const text of reading.texts) {
+      const blocks = readingBlocks(text);
+      if (blocks.length === 0) continue;
+
+      const group = document.createElement("div");
+      group.className = "reading-text";
+      for (const block of blocks) {
+        const paragraph = document.createElement("p");
+        paragraph.className = flat ? "reading-line" : "reading-p";
+        paragraph.append(inlineNodes(block));
+        group.append(paragraph);
+      }
+      texts.push(group);
+    }
+
+    readingBody.replaceChildren(...texts);
+  };
+
+  /**
+   * The fold fade (#13): it says the page continues, and goes when the reader
+   * reaches the end. The scroller owns the scroll; this only reads where it is.
+   */
+  const paintFold = (): void => {
+    const atEnd = readingBody.scrollTop + readingBody.clientHeight >= readingBody.scrollHeight - 4;
+    readingFade.style.opacity = atEnd ? "0" : "1";
+  };
+
+  readingBody.addEventListener("scroll", paintFold, { passive: true });
+  window.addEventListener("resize", paintFold);
+  // A swapped-in font changes the page's height, and with it where the fold is.
+  document.fonts?.addEventListener("loadingdone", paintFold);
+
+  /**
+   * The pane's header line: the clock's voice (#10), plus the held day's own
+   * short date whenever that day is not the Budapest date (#14). The tail is
+   * derived from the held key, never from the clock's current day or from a
+   * failed fetch, so it appears within one tick of midnight and goes with the
+   * reading it names.
+   */
+  const paintReadingHeader = (now: Date): void => {
+    const held = heldReading;
+    if (held === null) {
       readingKind.textContent = "";
       readingRef.textContent = "";
-      readingBody.replaceChildren();
+      readingStale.textContent = "";
       return;
     }
-    readingKind.textContent = heldReading.reading.kind;
-    readingRef.textContent = heldReading.reading.ref;
+    readingKind.textContent = held.reading.kind;
+    readingRef.textContent = held.reading.ref;
+    readingStale.textContent = isStaleDay(held.dayKey, now)
+      ? `· ${formatShortDay(held.dayKey)}`
+      : "";
+  };
+
+  const paintReading = (): void => {
+    paintReadingHeader(new Date());
+    if (heldReading === null) {
+      readingBody.replaceChildren();
+      paintFold();
+      return;
+    }
+    renderReadingBody(heldReading.reading);
     // A newly opened reading starts at the top of the scroller (#11).
     readingBody.scrollTop = 0;
+    window.requestAnimationFrame(paintFold);
   };
 
   const showReading = (next: HeldReading): void => {
@@ -560,6 +648,9 @@ export function startApp(): void {
   const tick = (): void => {
     const now = new Date();
     paintTime();
+    // A held reading is not re-rendered at midnight, but its date tail is a
+    // fact about the day and appears within one tick (#14).
+    if (screen === "reading") paintReadingHeader(now);
     dispatchDay({ type: "tick", key: liturgicalDateKey(now), now: now.getTime() });
   };
 

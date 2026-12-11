@@ -7,10 +7,31 @@ export function readingsUrl(dayKey: string): string {
 
 export type ReadingKind = "olvasmány" | "szentlecke" | "zsoltár" | "alleluja" | "evangélium";
 
+/**
+ * One line of the clock and one screen of the pane. `texts` holds the upstream
+ * `text` of every part that matches this kind and citation, in `parts[]` order:
+ * the Christmas Vigil carries two evangélium parts under one citation, and both
+ * are shown under the one header (#10). A part that upstream left without text
+ * contributes nothing, so `texts` can be empty.
+ */
 export type Reading = {
   kind: ReadingKind;
   ref: string;
+  texts: string[];
 };
+
+/**
+ * How `<br>` reads in a kind of reading (#10): a paragraph break in an
+ * olvasmány, szentlecke, alleluja or evangélium, a line break in a zsoltár's
+ * flattened text. The sanitizer splits on the same tag either way; only the
+ * block the pane sets differs.
+ */
+export type BreakStyle = "paragraph" | "line";
+
+/** How the pane sets one reading's text (#10). */
+export function breakStyle(kind: ReadingKind): BreakStyle {
+  return kind === "zsoltár" ? "line" : "paragraph";
+}
 
 /**
  * The day's penance level, as upstream documents it (ADR-0008): 1 an ordinary
@@ -19,7 +40,10 @@ export type Reading = {
  */
 export type PenanceLevel = 0 | 1 | 2 | 3;
 
-/** What the clock paints for a day: one Mass's references and the day's penance. */
+/**
+ * What the app paints for a day: one Mass's references, the day's penance, and
+ * — for the pane — each reading's text (#14).
+ */
 export type Day = {
   key: string;
   penance: PenanceLevel;
@@ -81,6 +105,18 @@ function readingRef(part: Record<string, unknown>): string | null {
 }
 
 /**
+ * The part's scripture text, exactly as upstream wrote it — HTML in a JSON
+ * string, sanitised only at render time (#16). `teaser`, `title`, `ending`,
+ * `response`, `responseRef`, `tone` and `verses` are deliberately not read
+ * (#10): the pane shows the text and nothing else.
+ */
+function readingText(part: Record<string, unknown>): string | null {
+  const text = part["text"];
+  if (typeof text !== "string") return null;
+  return text.trim().length === 0 ? null : text;
+}
+
+/**
  * Elements of `parts[]` are usually objects but can be raw arrays of
  * alternatives (Christmas, the Easter Vigil); flatten them rather than drop
  * them or throw.
@@ -98,14 +134,19 @@ function flattenParts(parts: unknown): Record<string, unknown>[] {
   return flat;
 }
 
-/** One reading's identity, shared by the dedupe set and the equality check. */
-function readingKey(reading: Reading): string {
+/** One reading's identity, shared by the dedupe map and the equality check. */
+function readingKey(reading: Pick<Reading, "kind" | "ref">): string {
   return JSON.stringify([reading.kind, reading.ref]);
 }
 
-/** One celebration's usable readings: deduped, in liturgical order. */
+/**
+ * One celebration's usable readings: one entry per kind and citation, in
+ * liturgical order, each carrying every text its parts hold. Upstream sometimes
+ * repeats a part; an identical text is kept once so a literal repeat does not
+ * print the same passage twice.
+ */
 function readingsOf(celebration: Record<string, unknown>): Reading[] {
-  const seen = new Set<string>();
+  const byIdentity = new Map<string, Reading>();
   const collected: Reading[] = [];
 
   for (const part of flattenParts(celebration["parts"])) {
@@ -114,9 +155,15 @@ function readingsOf(celebration: Record<string, unknown>): Reading[] {
     if (kind === null || ref === null) continue;
 
     const identity = readingKey({ kind, ref });
-    if (seen.has(identity)) continue;
-    seen.add(identity);
-    collected.push({ kind, ref });
+    let reading = byIdentity.get(identity);
+    if (reading === undefined) {
+      reading = { kind, ref, texts: [] };
+      byIdentity.set(identity, reading);
+      collected.push(reading);
+    }
+
+    const text = readingText(part);
+    if (text !== null && !reading.texts.includes(text)) reading.texts.push(text);
   }
 
   return collected
@@ -125,12 +172,21 @@ function readingsOf(celebration: Record<string, unknown>): Reading[] {
     .map((entry) => entry.reading);
 }
 
+function sameTexts(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((text, index) => text === b[index]);
+}
+
+/** Two readings are the same when identity and text both match. */
+function sameReading(a: Reading, b: Reading): boolean {
+  return readingKey(a) === readingKey(b) && sameTexts(a.texts, b.texts);
+}
+
 function sameReadings(a: Reading[], b: Reading[]): boolean {
   return (
     a.length === b.length &&
     a.every((reading, index) => {
       const other = b[index];
-      return other !== undefined && readingKey(other) === readingKey(reading);
+      return other !== undefined && sameReading(other, reading);
     })
   );
 }
@@ -205,8 +261,9 @@ export const RETRY_AFTER_MS = 60 * 60 * 1000;
 /**
  * The fetch policy's whole memory. `key` is the Budapest day the clock is on;
  * `shown` is what is painted and may still belong to an earlier day after a
- * night offline. Nothing here announces staleness: open question 1 is open, so
- * a failure only decides when the next attempt happens.
+ * night offline. Nothing here announces staleness — the date tail is derived
+ * from these keys at paint time (#14), so a failure only decides when the next
+ * attempt happens.
  */
 export type DayState = {
   key: string;
@@ -335,11 +392,17 @@ function storedReading(value: unknown): Reading | null {
   if (!isRecord(value)) return null;
   const kind = value["kind"];
   const ref = value["ref"];
+  const texts = value["texts"];
   if (typeof kind !== "string") return null;
   const canonical = CANONICAL_KINDS[kind];
   if (canonical === undefined) return null;
   if (typeof ref !== "string" || ref.trim().length === 0) return null;
-  return { kind: canonical, ref };
+  // The text is required (#14): a day stored before it existed cannot open a
+  // reading, so it fails validation and is fetched once instead (ADR-0008's
+  // shape change is the precedent).
+  if (!Array.isArray(texts)) return null;
+  if (!texts.every((text): text is string => typeof text === "string")) return null;
+  return { kind: canonical, ref, texts };
 }
 
 function storedDay(value: unknown): Day | null {

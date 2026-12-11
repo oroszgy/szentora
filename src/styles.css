@@ -1,3 +1,39 @@
+/*
+ * EB Garamond, the face the Batyu sets its readings in (#12). These are the
+ * measured Hungarian subset — roman 400 and italic 400, 16.5 KB each, every
+ * character of the 2027 corpus plus printable ASCII — not the 229 KB
+ * latin/latin-ext pair upstream ships. SIL OFL-1.1 (© 2017 The EB Garamond
+ * Project Authors); the licence travels in public/fonts/OFL.txt.
+ */
+@font-face {
+  font-family: "EB Garamond";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/eb-garamond-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "EB Garamond";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/eb-garamond-400-italic.woff2") format("woff2");
+}
+
+/*
+ * The fallback is a system serif, and it is shrunk to the measure EB Garamond
+ * takes: Georgia runs 12.4 % wider at the same size (#12), so `size-adjust:
+ * 89%` keeps a swapped-in page from reflowing visibly.
+ */
+@font-face {
+  font-family: "Reading serif fallback";
+  src:
+    local("New York"), local("Georgia"), local("Times New Roman"), local("Liberation Serif"),
+    local("DejaVu Serif");
+  size-adjust: 89%;
+}
+
 :root {
   color-scheme: dark;
   --bg: #08080a;
@@ -80,9 +116,11 @@ body {
 /*
  * The reading pane: a fixed strip and a native scroller (#11, #15). It is the
  * track's left-hand screen in the markup; the shell's base offset puts the
- * clock in the middle, so dragging the clock rightwards reveals this pane.
+ * clock in the middle, so dragging the clock rightwards reveals this pane. The
+ * fade is positioned against this box, so it stays inside the pane.
  */
 #reading-screen {
+  position: relative;
   flex: 0 0 100%;
   height: 100%;
   display: grid;
@@ -122,22 +160,85 @@ body {
 }
 
 /*
- * The reading's body (#16): a native vertical scroller, so vertical movement
- * here is the page's, never light (#11). The shell leaves it empty until a
- * reading is held; the bottom padding keeps the last line above the floating
- * pill.
+ * The held day's own short date, appended after the citation when that day is
+ * not the Budapest date (#14). It never shrinks: the citation may ellipsize,
+ * but the day the text belongs to must stay readable.
+ */
+.reading-stale {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.reading-stale:empty {
+  display: none;
+}
+
+/*
+ * The reading's body (#16): 18 px / 1.6 EB Garamond in a 1.5 rem column — the
+ * narrow end of the 45–54 character measure #12 took at this face — set
+ * indent-only, with nothing centred, boxed or ruled (#13). It is a native
+ * vertical scroller, so vertical movement here is the page's, never light
+ * (#11); the bottom padding keeps the last line above the floating pill.
  */
 .reading-body {
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   padding: 0 1.5rem calc(env(safe-area-inset-bottom) + 5rem);
+  font-family:
+    "EB Garamond", "Reading serif fallback", ui-serif, "New York", Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--ink);
   -webkit-touch-callout: none;
   scrollbar-width: none;
 }
 
 .reading-body::-webkit-scrollbar {
   display: none;
+}
+
+/* Two texts under one header (the Christmas Vigil) part by a paragraph's gap (#10). */
+.reading-text + .reading-text {
+  margin-top: 1.6em;
+}
+
+.reading-p,
+.reading-line {
+  margin: 0;
+}
+
+/* Prose: the first paragraph is flush, every later one takes the missal's indent. */
+.reading-text .reading-p + .reading-p {
+  text-indent: 1.5em;
+}
+
+/* A flattened psalm keeps its printed rhythm: one line per verse, labels and all (#10). */
+.reading-line + .reading-line {
+  margin-top: 0.08em;
+}
+
+/* The psalm's tone note carries a superscript two; it must not open the line above it. */
+.reading-body sup {
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+/*
+ * The fold fade (#13): a soft edge says the page continues, and it goes when the
+ * reader reaches the end. It is pane content, so it dims under the veil with
+ * the text, and it never takes a touch.
+ */
+.reading-fade {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 5.5rem;
+  background: linear-gradient(180deg, rgb(8 8 10 / 0%), var(--bg) 78%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
 }
 
 /*

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { READINGS_BASE_URL } from "../config";
 import {
+  breakStyle,
   nextDayState,
   normalizeDay,
   parseStoredDay,
@@ -11,6 +12,8 @@ import {
   startDayState,
   type Day,
   type DayState,
+  type Reading,
+  type ReadingKind,
 } from "./readings";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -19,7 +22,7 @@ function day(key: string, ref = "Iz 48,17-19"): Day {
   return {
     key,
     penance: 1,
-    readings: [{ kind: "olvasmány", ref }],
+    readings: [{ kind: "olvasmány", ref, texts: [] }],
   };
 }
 
@@ -32,10 +35,14 @@ function celebration(
   return { title, parts, ...extra };
 }
 
-const READING = (kind: string, ref: string): Record<string, unknown> => ({
+const READING = (kind: string, ref: string, text?: string): Record<string, unknown> => ({
   short_title: kind,
   ref,
+  ...(text === undefined ? {} : { text }),
 });
+
+/** A reading as the clock keeps it; most fixtures upstream left without text. */
+const REF = (kind: ReadingKind, ref: string): Reading => ({ kind, ref, texts: [] });
 
 describe("readingsUrl", () => {
   it("builds the per-day file URL from the configured base", () => {
@@ -66,9 +73,9 @@ describe("normalizeDay", () => {
       key: "2026-12-11",
       penance: 0,
       readings: [
-        { kind: "olvasmány", ref: "Iz 48,17-19" },
-        { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
-        { kind: "evangélium", ref: "Mt 11,16-19" },
+        REF("olvasmány", "Iz 48,17-19"),
+        REF("zsoltár", "Zsolt 1,1-2.3.4 és 6"),
+        REF("evangélium", "Mt 11,16-19"),
       ],
     });
   });
@@ -92,11 +99,11 @@ describe("normalizeDay", () => {
     );
 
     expect(day.readings).toEqual([
-      { kind: "olvasmány", ref: "Iz 48,17-19" },
-      { kind: "szentlecke", ref: "ApCsel 13,16-17;22-25" },
-      { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
-      { kind: "alleluja", ref: "Jn 15,15b" },
-      { kind: "evangélium", ref: "Mt 11,16-19" },
+      REF("olvasmány", "Iz 48,17-19"),
+      REF("szentlecke", "ApCsel 13,16-17;22-25"),
+      REF("zsoltár", "Zsolt 1,1-2.3.4 és 6"),
+      REF("alleluja", "Jn 15,15b"),
+      REF("evangélium", "Mt 11,16-19"),
     ]);
   });
 
@@ -115,10 +122,56 @@ describe("normalizeDay", () => {
     );
 
     expect(day.readings).toEqual([
-      { kind: "olvasmány", ref: "Iz 52,7-10" },
-      { kind: "zsoltár", ref: "Zsolt 97,1.2-3ab.3cd-4.5-6" },
-      { kind: "evangélium", ref: "Jn 1,1-18" },
-      { kind: "evangélium", ref: "Jn 1,1-5.9-14" },
+      REF("olvasmány", "Iz 52,7-10"),
+      REF("zsoltár", "Zsolt 97,1.2-3ab.3cd-4.5-6"),
+      REF("evangélium", "Jn 1,1-18"),
+      REF("evangélium", "Jn 1,1-5.9-14"),
+    ]);
+  });
+
+  it("keeps every text under one kind and citation, in parts order", () => {
+    // The Christmas Vigil carries two evangélium parts with one citation and
+    // different texts; both are shown under the one header (#10).
+    const day = normalizeDay(
+      {
+        celebration: [
+          celebration("Karácsony – Vigília mise (főünnep)", [
+            READING("evangélium", "Mt 1,1-25.", "<b>Első</b> szöveg."),
+            READING("olvasmány", "Iz 62,1-5", "Az olvasmány."),
+            READING("evangélium", "Mt 1,1-25.", "A második szöveg."),
+          ]),
+        ],
+      },
+      "2027-12-25",
+    );
+
+    expect(day.readings).toEqual([
+      { kind: "olvasmány", ref: "Iz 62,1-5", texts: ["Az olvasmány."] },
+      {
+        kind: "evangélium",
+        ref: "Mt 1,1-25.",
+        texts: ["<b>Első</b> szöveg.", "A második szöveg."],
+      },
+    ]);
+  });
+
+  it("keeps a reading upstream left without text, and repeats a literal part once", () => {
+    const day = normalizeDay(
+      {
+        celebration: [
+          celebration("nap", [
+            READING("olvasmány", "Iz 48,17-19", "Ugyanaz a szöveg."),
+            READING("olvasmány", "Iz 48,17-19", "Ugyanaz a szöveg."),
+            { short_title: "evangélium", ref: "Mt 11,16-19", text: "   " },
+          ]),
+        ],
+      },
+      "2026-12-11",
+    );
+
+    expect(day.readings).toEqual([
+      { kind: "olvasmány", ref: "Iz 48,17-19", texts: ["Ugyanaz a szöveg."] },
+      REF("evangélium", "Mt 11,16-19"),
     ]);
   });
 
@@ -137,10 +190,7 @@ describe("normalizeDay", () => {
       "2026-12-25",
     );
 
-    expect(day.readings).toEqual([
-      { kind: "olvasmány", ref: "Iz 52,7-10" },
-      { kind: "evangélium", ref: "Jn 1,1-18" },
-    ]);
+    expect(day.readings).toEqual([REF("olvasmány", "Iz 52,7-10"), REF("evangélium", "Jn 1,1-18")]);
   });
 
   it("never picks a celebration that only exists in one diocese", () => {
@@ -158,7 +208,7 @@ describe("normalizeDay", () => {
       "2027-05-07",
     );
 
-    expect(day.readings).toEqual([{ kind: "olvasmány", ref: "ApCsel 18,9-18" }]);
+    expect(day.readings).toEqual([REF("olvasmány", "ApCsel 18,9-18")]);
   });
 
   it("falls back to the last celebration when every one of them is local", () => {
@@ -172,7 +222,7 @@ describe("normalizeDay", () => {
       "2027-05-07",
     );
 
-    expect(day.readings).toEqual([{ kind: "olvasmány", ref: "Iz 2,1" }]);
+    expect(day.readings).toEqual([REF("olvasmány", "Iz 2,1")]);
   });
 
   it("keeps the day's penance level and ignores one outside the scale", () => {
@@ -225,6 +275,15 @@ describe("normalizeDay", () => {
         penance: 0,
         readings: [],
       });
+    }
+  });
+});
+
+describe("breakStyle", () => {
+  it("sets a psalm flat and everything else as paragraphs", () => {
+    expect(breakStyle("zsoltár")).toBe("line");
+    for (const kind of ["olvasmány", "szentlecke", "alleluja", "evangélium"] as const) {
+      expect(breakStyle(kind), kind).toBe("paragraph");
     }
   });
 });
@@ -440,6 +499,29 @@ describe("nextDayState — loaded days", () => {
     expect(again.state).toBe(loaded.state);
   });
 
+  it("repaints when the same references come back with different text", () => {
+    const loaded = nextDayState(startDayState("2026-12-11"), {
+      type: "loaded",
+      day: {
+        key: "2026-12-11",
+        penance: 0,
+        readings: [{ kind: "olvasmány", ref: "Iz 48,17-19", texts: ["Régebbi szöveg."] }],
+      },
+      now: 1_000,
+    });
+    const corrected = nextDayState(loaded.state, {
+      type: "loaded",
+      day: {
+        key: "2026-12-11",
+        penance: 0,
+        readings: [{ kind: "olvasmány", ref: "Iz 48,17-19", texts: ["Javított szöveg."] }],
+      },
+      now: 2_000,
+    });
+
+    expect(corrected.state.shown?.readings[0]?.texts).toEqual(["Javított szöveg."]);
+  });
+
   it("ignores a day the clock has already moved past", () => {
     const shown = day("2026-12-11");
     const state = {
@@ -494,14 +576,14 @@ describe("readingsMessage", () => {
 });
 
 describe("stored day", () => {
-  it("round-trips the normalised day through storage", () => {
+  it("round-trips the normalised day through storage, text included", () => {
     const stored: Day = {
       key: "2026-12-11",
       penance: 1,
       readings: [
-        { kind: "olvasmány", ref: "Iz 48,17-19" },
-        { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6" },
-        { kind: "evangélium", ref: "Mt 11,16-19" },
+        { kind: "olvasmány", ref: "Iz 48,17-19", texts: ["<br>Egy <b>szöveg</b>."] },
+        { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6", texts: [] },
+        { kind: "evangélium", ref: "Mt 11,16-19", texts: ["Első.", "Második."] },
       ],
     };
 
@@ -533,9 +615,13 @@ describe("stored day", () => {
       '{"key":"2026-12-11","penance":9,"readings":[]}',
       '{"key":"2026-12-11","penance":1.5,"readings":[]}',
       '{"key":"2026-12-11","penance":"1","readings":[]}',
-      '{"key":"2026-12-11","penance":0,"readings":[{"kind":"ima","ref":"Iz 1,1"}]}',
+      '{"key":"2026-12-11","penance":0,"readings":[{"kind":"ima","ref":"Iz 1,1","texts":[]}]}',
       '{"key":"2026-12-11","penance":0,"readings":[{"kind":"olvasmány","ref":""}]}',
       '{"key":"2026-12-11","penance":0,"readings":[{"kind":"olvasmány"}]}',
+      // A reading stored before the text was kept (#14) is no day at all.
+      '{"key":"2026-12-11","penance":0,"readings":[{"kind":"olvasmány","ref":"Iz 1,1"}]}',
+      '{"key":"2026-12-11","penance":0,"readings":[{"kind":"olvasmány","ref":"Iz 1,1","texts":"nope"}]}',
+      '{"key":"2026-12-11","penance":0,"readings":[{"kind":"olvasmány","ref":"Iz 1,1","texts":[42]}]}',
       // The v1 shape: a day stored before ADR-0008 is no day at all.
       '{"key":"2026-12-11","color":"lila","groups":[{"title":"x","readings":[]}]}',
     ];
