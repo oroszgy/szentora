@@ -1,7 +1,19 @@
 import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
-import { colorToken, normalizeDay, readingsUrl, type Day } from "./lib/readings";
+import {
+  colorToken,
+  DAY_STORAGE_KEY,
+  nextDayState,
+  normalizeDay,
+  parseStoredDay,
+  readingsUrl,
+  serializeDay,
+  startDayState,
+  type Day,
+  type DayState,
+  type Event as DayEvent,
+} from "./lib/readings";
 import * as settings from "./lib/settings";
 import { formatClock, formatHungarianDate, liturgicalDateKey } from "./lib/time";
 
@@ -27,10 +39,11 @@ function writeStorage(key: string, value: string): void {
 }
 
 /**
- * The clock shell. It paints the time and date synchronously, then asks
- * upstream for the Budapest day's file and fills the readings when it arrives.
- * A failed fetch never touches the clock; the readings region says the day is
- * unavailable. Retry, midnight and caching belong to the fetch-policy ticket.
+ * The clock shell. It paints the time and date synchronously, paints the day
+ * remembered from an earlier launch before touching the network, then lets the
+ * fetch policy in `readings` decide when the Budapest day must be fetched. A
+ * failed fetch never touches the clock or the readings already shown; the
+ * policy retries within the hour, at midnight and when the app returns.
  */
 export function startApp(): void {
   const clock = document.querySelector<HTMLElement>("#clock");
@@ -147,12 +160,6 @@ export function startApp(): void {
     }
   });
 
-  const paintTime = (): void => {
-    const now = new Date();
-    clock.textContent = formatClock(now);
-    date.textContent = formatHungarianDate(now);
-  };
-
   const renderEmpty = (): void => {
     const message = document.createElement("p");
     message.className = "readings-empty";
@@ -204,18 +211,62 @@ export function startApp(): void {
     readings.replaceChildren(...blocks);
   };
 
-  const loadDay = async (dayKey: string): Promise<void> => {
+  /**
+   * The day's fetch policy (ADR-0002). The pure machine decides when an attempt
+   * is due; the shell owns the network, the storage and the paint. Painting
+   * happens only when `shown` is a new day, so a duplicate load or a failure
+   * never re-renders (or blanks) what is on screen.
+   */
+  let dayState: DayState = startDayState(
+    liturgicalDateKey(new Date()),
+    parseStoredDay(readStorage(DAY_STORAGE_KEY)),
+  );
+
+  const dispatchDay = (event: DayEvent): void => {
+    const before = dayState.shown;
+    const transition = nextDayState(dayState, event);
+    dayState = transition.state;
+
+    if (dayState.shown !== before && dayState.shown !== null) {
+      renderDay(dayState.shown);
+      writeStorage(DAY_STORAGE_KEY, serializeDay(dayState.shown));
+    }
+    if (transition.fetch) void fetchDay(dayState.key);
+  };
+
+  const fetchDay = async (key: string): Promise<void> => {
     try {
-      const response = await fetch(readingsUrl(dayKey));
+      const response = await fetch(readingsUrl(key));
       if (!response.ok) throw new Error(`readings request failed: ${response.status}`);
+      // Upstream answers a day it has not published with a 404 HTML page, so a
+      // day only counts once its body parsed as JSON.
       const raw: unknown = await response.json();
-      renderDay(normalizeDay(raw, dayKey));
+      dispatchDay({ type: "loaded", day: normalizeDay(raw, key), now: Date.now() });
     } catch {
-      renderEmpty();
+      dispatchDay({ type: "failed", key, now: Date.now() });
     }
   };
 
-  paintTime();
-  window.setInterval(paintTime, TICK_MS);
-  void loadDay(liturgicalDateKey(new Date()));
+  /** The clock's own tick: paint the time, then let midnight and the retry check. */
+  const tick = (): void => {
+    const now = new Date();
+    clock.textContent = formatClock(now);
+    date.textContent = formatHungarianDate(now);
+    dispatchDay({ type: "tick", key: liturgicalDateKey(now), now: now.getTime() });
+  };
+
+  // The remembered day is painted before any fetch, so an offline launch is
+  // instant and still tells what to read. With nothing remembered, the honest
+  // empty line is what shows and what a failure leaves untouched.
+  if (dayState.shown !== null) renderDay(dayState.shown);
+  else renderEmpty();
+
+  tick();
+  window.setInterval(tick, TICK_MS);
+
+  // A night left open is corrected as soon as the app is looked at again.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    dispatchDay({ type: "visible", key: liturgicalDateKey(new Date()), now: Date.now() });
+  });
 }
