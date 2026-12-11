@@ -22,7 +22,7 @@ Two pieces of upstream data made the simple screen possible without guessing:
 
 - The clock screen shows the time, the Hungarian date, the references of **one** Mass, and — on a
   penitential day — its level as one quiet line under the date. No colour, no celebration titles, no
-  kind words, no credit.
+  kind words, no credit, and no line about the wake lock: the app still asks for it, silently.
 - The Mass shown is the day's own: the **last** celebration without `typeLocal` that has readings.
   Days where every celebration is local fall back to the last one. (Upstream's order is the only
   ranking the data gives; last is where the Mass of the day sits.)
@@ -43,3 +43,5 @@ Two pieces of upstream data made the simple screen possible without guessing:
   feast. The app cannot know the diocese; the universal calendar is the safe default.
 - The staged day shape changed (`groups[]` → `readings[]`, `color` → `penance`). A day stored by v1
   fails validation and is refetched once after the upgrade; nothing breaks, one launch costs a fetch.
+- An iPhone older than 18.4 no longer says why the screen sleeps; the lock that is the whole point of
+  ADR-0004 either works or the screen dims on its own.

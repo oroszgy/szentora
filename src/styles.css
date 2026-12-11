@@ -380,12 +380,7 @@ body {
   font-size: 0.9em;
 }
 
-/* ADR-0004: the screen may sleep. A quiet note like the empty state, not an error. */
-.wakelock-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: clamp(0.7rem, 2.8vw, 0.8rem);
-}
+/* ADR-0008: the screen says nothing about the wake lock; it just asks for it. */
 
 /* Provenance: one quiet line at the bottom of the settings sheet (ADR-0008). */
 .sheet-credit {
@@ -427,10 +422,6 @@ body {
 
   .reading-list {
     gap: 0.18rem;
-  }
-
-  .wakelock-hint {
-    font-size: 0.66rem;
   }
 }
 

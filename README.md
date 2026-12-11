@@ -46,7 +46,7 @@ stored yet it waits for the first result rather than claiming the readings are m
   it does not save battery and it cannot outshine sunlight.
 - **No true fullscreen on iPhone.** An installed web app keeps the status bar; `black-translucent`
   and safe-area insets keep it quiet.
-- **Wake lock needs iOS 18.4+** inside a home-screen web app. Older iOS gets a hint, not a hack.
+- **Wake lock needs iOS 18.4+** inside a home-screen web app. Older iOS just lets the screen sleep.
 - **The feed is a YouTube iframe, not our player.** A dead stream is handled with a link out; the app
   cannot pause or replace it from outside.
 

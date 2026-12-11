@@ -66,7 +66,6 @@ src/lib/dim.ts        dim levels, the drag mapping, the night toggle
 src/lib/gesture.ts    the pointer reducer: dim, swipe, long press, taps
 src/lib/settings.ts   the persisted night step
 src/lib/adoration.ts  the feed URL and the online/offline decision
-src/lib/wakelock.ts   the quiet line when the screen may sleep
 src/lib/track.ts      the two edges of the horizontal track
 index.html            both screens in markup; the adoration one waits offscreen
 src/styles.css        the one stylesheet

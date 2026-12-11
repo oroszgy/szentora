@@ -1,6 +1,6 @@
 # 0004 — The Screen Wake Lock API is the only keep-awake tool
 
-- **Status:** accepted
+- **Status:** accepted (the quiet line was removed by ADR-0008; the request itself stands)
 - **Date:** 2026-12-10
 
 ## Context
@@ -13,13 +13,12 @@ is a small pile of platform behaviour to maintain.
 ## Decision
 
 Request `navigator.wakeLock.request("screen")` at startup and re-request it whenever the app becomes
-visible. Support iOS 18.4+ as the target. When the API is missing or the request is rejected, show a
-single quiet line under the readings explaining the screen may sleep; do not build a fallback player
-or a keep-alive hack.
+visible. Support iOS 18.4+ as the target. When the API is missing or the request is rejected, do
+nothing on screen (ADR-0008); do not build a fallback player or a keep-alive hack.
 
 ## Consequences
 
 - The clock keeps the screen awake on current iPhones with no extra payload.
-- A pre-18.4 device degrades honestly instead of unreliably.
+- A pre-18.4 device degrades honestly instead of unreliably: the screen simply sleeps.
 - Wake locks are released when the app backgrounds; the `visibilitychange` handler is therefore part
   of correctness, not an optimisation.
