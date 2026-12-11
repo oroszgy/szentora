@@ -5,6 +5,15 @@
   --muted: #8f887c;
   --quiet: #6b655c;
 
+  /* The app's own gold: also the fallback for an unknown liturgical colour. */
+  --gold: #c9a227;
+  --liturgical-white: #f2ece1;
+  --liturgical-purple: #7b5aa6;
+  --liturgical-green: #4d8b5f;
+  --liturgical-red: #b23a48;
+  --liturgical-rose: #d58a9a;
+  --liturgical-black: #17171a;
+
   /*
    * The app's stacking ladder. Extend it by naming a new layer here, never by
    * guessing a z-index next to an existing one:
@@ -81,13 +90,61 @@ body {
   flex: 0 0 100%;
   height: 100%;
   display: grid;
+  grid-template-rows: 1fr auto;
   justify-items: center;
-  align-content: center;
-  gap: 0.75rem;
+  gap: 1.25rem;
   padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
   /* The clock owns the vertical drag: no scrolling, selection or callout (ADR-0003). */
   touch-action: none;
   -webkit-touch-callout: none;
+}
+
+/* The clock, date and readings as one centred block; the credit sits below it. */
+.clock-main {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 0;
+}
+
+/* The liturgical colour: a quiet dot above the time (ADR-0006). */
+.colour-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--gold);
+}
+
+.colour-dot[data-token="white"] {
+  background: var(--liturgical-white);
+}
+
+.colour-dot[data-token="purple"] {
+  background: var(--liturgical-purple);
+}
+
+.colour-dot[data-token="green"] {
+  background: var(--liturgical-green);
+}
+
+.colour-dot[data-token="red"] {
+  background: var(--liturgical-red);
+}
+
+.colour-dot[data-token="rose"] {
+  background: var(--liturgical-rose);
+}
+
+.colour-dot[data-token="gold"] {
+  background: var(--gold);
+}
+
+/* Black would vanish on the dark background; a subtle ring keeps it visible. */
+.colour-dot[data-token="black"] {
+  background: var(--liturgical-black);
+  box-shadow: 0 0 0 1px rgb(242 236 225 / 35%);
 }
 
 /*
@@ -226,15 +283,88 @@ body {
 }
 
 /*
- * The settings-sheet host: an empty slot above the dim layer for the night-step
- * sheet (ADR-0003). It is inert while empty; the sheet it later holds re-enables
- * pointer events on itself.
+ * The settings-sheet host: a slot above the dim layer for the night-step sheet
+ * (ADR-0003). It stays inert while the sheet is closed; opening the sheet
+ * re-enables pointer events for it. The sheet lives here, never in #track.
  */
 #sheet-host {
   position: fixed;
   inset: 0;
   z-index: var(--z-app-controls);
   pointer-events: none;
+}
+
+/* The full-screen hit area behind the panel: a press here dismisses the sheet. */
+.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+/*
+ * The sheet itself, anchored to the bottom edge above the safe area. It sits
+ * above the dim layer on purpose: the control stays readable while the clock
+ * behind it keeps the remembered level.
+ */
+.sheet {
+  width: 100%;
+  max-width: 32rem;
+  padding: 1.25rem 1.5rem calc(env(safe-area-inset-bottom) + 1.25rem);
+  border-top: 1px solid #26262b;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: #141416;
+  box-shadow: 0 -1.5rem 4rem rgb(0 0 0 / 0.45);
+  pointer-events: auto;
+  text-align: left;
+}
+
+.sheet-label {
+  display: block;
+  margin-bottom: 0.9rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+#night-step {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--ink);
+}
+
+#night-step:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 0.35rem;
+}
+
+.sheet-value {
+  min-width: 2.4rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-done {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 1.25rem;
+  border: 1px solid #34343a;
+  border-radius: 0.75rem;
+  background: #1d1d21;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.sheet-done:active {
+  background: #26262b;
 }
 
 #clock {
@@ -250,6 +380,115 @@ body {
   margin: 0;
   font-size: clamp(0.85rem, 3.4vw, 1.05rem);
   color: var(--muted);
+}
+
+/*
+ * Today's readings: a few quiet lines under the date, ordered as the liturgy
+ * reads them. They stay smaller and dimmer than the clock so it keeps the eye.
+ */
+.readings {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 22rem;
+  margin-top: 0.25rem;
+  font-size: clamp(0.8rem, 3.2vw, 0.95rem);
+  line-height: 1.45;
+}
+
+.reading-group {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.reading-title {
+  margin: 0;
+  font-size: 0.82em;
+  color: var(--muted);
+}
+
+.reading-list {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reading-item {
+  margin: 0;
+}
+
+.reading-kind {
+  margin-right: 0.25em;
+  color: var(--muted);
+}
+
+.reading-ref {
+  color: var(--ink);
+}
+
+.readings-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+/* Provenance: one quiet line at the bottom of the clock (ADR-0006). */
+.credit {
+  margin: 0;
+  font-size: 0.66rem;
+  color: var(--quiet);
+}
+
+.credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+/*
+ * Screens shorter than the 844 pt iPhone 14 cannot hold the clock at full size
+ * and a four-Mass Christmas at once. Tighten the stack rather than clip a
+ * celebration; the clock still owns the screen.
+ */
+@media (max-height: 843px) {
+  #clock-screen {
+    gap: 0.75rem;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+  }
+
+  .clock-main {
+    gap: 0.45rem;
+  }
+
+  #clock {
+    font-size: clamp(3.25rem, 22vw, 8rem);
+  }
+
+  .readings {
+    gap: 0.55rem;
+    font-size: 0.7rem;
+    line-height: 1.35;
+  }
+
+  .reading-group {
+    gap: 0.1rem;
+  }
+
+  .reading-list {
+    gap: 0;
+  }
+
+  .reading-title {
+    font-size: 0.78em;
+  }
+
+  .credit {
+    font-size: 0.6rem;
+  }
 }
 
 .note {

@@ -3,9 +3,11 @@ import { adorationEmbedUrl, adorationView } from "./lib/adoration";
 import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
+import { colorToken, normalizeDay, readingsUrl, type Day } from "./lib/readings";
 import * as settings from "./lib/settings";
-import { formatClock, formatHungarianDate } from "./lib/time";
+import { formatClock, formatHungarianDate, liturgicalDateKey } from "./lib/time";
 import { clampTrackDx } from "./lib/track";
+import { mountSheet } from "./sheet";
 
 const TICK_MS = 5_000;
 
@@ -14,6 +16,8 @@ const TRACK_TRANSITION = "transform 240ms ease";
 
 /** The iframe's Hungarian accessible name (ADR-0005). */
 const ADORATION_FRAME_TITLE = "Élő szentségimádás – EWTN";
+
+const EMPTY_READINGS = "A mai olvasmányok nem érhetők el.";
 
 /** The screen the track is committed to. The feed owns its own touches. */
 type Screen = "clock" | "adoration";
@@ -35,9 +39,17 @@ function writeStorage(key: string, value: string): void {
   }
 }
 
+/**
+ * The clock shell. It paints the time and date synchronously, then asks
+ * upstream for the Budapest day's file and fills the readings when it arrives.
+ * A failed fetch never touches the clock; the readings region says the day is
+ * unavailable. Retry, midnight and caching belong to the fetch-policy ticket.
+ */
 export function startApp(): void {
   const clock = document.querySelector<HTMLElement>("#clock");
   const date = document.querySelector<HTMLElement>("#date");
+  const readings = document.querySelector<HTMLElement>("#readings");
+  const colourDot = document.querySelector<HTMLElement>("#liturgical-colour");
   const clockScreen = document.querySelector<HTMLElement>("#clock-screen");
   const dimLayer = document.querySelector<HTMLElement>("#dim-layer");
   const track = document.querySelector<HTMLElement>("#track");
@@ -47,9 +59,13 @@ export function startApp(): void {
   const back = document.querySelector<HTMLButtonElement>("#back-control");
   const feedClock = document.querySelector<HTMLElement>("#adoration-clock");
   const feedDate = document.querySelector<HTMLElement>("#adoration-date");
+  const sheetHost = document.querySelector<HTMLElement>("#sheet-host");
+  const credit = document.querySelector<HTMLElement>(".credit");
   if (
     clock === null ||
     date === null ||
+    readings === null ||
+    colourDot === null ||
     clockScreen === null ||
     dimLayer === null ||
     track === null ||
@@ -58,12 +74,17 @@ export function startApp(): void {
     watchLink === null ||
     back === null ||
     feedClock === null ||
-    feedDate === null
+    feedDate === null ||
+    sheetHost === null
   ) {
     throw new Error("clock markup missing");
   }
 
-  const appSettings = settings.parseSettings(readStorage(settings.SETTINGS_STORAGE_KEY));
+  // The clock captures the pointer for its dim drag, which would retarget a tap
+  // on the credit link. A press on the credit is a link tap, not a gesture.
+  credit?.addEventListener("pointerdown", (event) => event.stopPropagation());
+
+  let appSettings = settings.parseSettings(readStorage(settings.SETTINGS_STORAGE_KEY));
   let level = dim.parseLevel(readStorage(dim.DIM_STORAGE_KEY));
   let gestureState = gesture.initialGestureState(window.innerWidth, window.innerHeight);
   let screen: Screen = "clock";
@@ -138,6 +159,17 @@ export function startApp(): void {
   window.addEventListener("offline", syncFeed);
 
   /**
+   * The sheet writes its value through here, so the next double tap and the
+   * next launch both use the chosen step instead of the launch-time copy.
+   */
+  const chooseNightStep = (nightStep: number): void => {
+    appSettings = { nightStep: settings.clampNightStep(nightStep) };
+    writeStorage(settings.SETTINGS_STORAGE_KEY, settings.serializeSettings(appSettings));
+  };
+
+  const sheet = mountSheet(sheetHost, { onNightStep: chooseNightStep });
+
+  /**
    * Act on one reducer result. `persist` is true on release, so a drag writes
    * localStorage once instead of on every move.
    */
@@ -165,8 +197,11 @@ export function startApp(): void {
         paintLevel(dim.toggleNight(level, appSettings.nightStep));
         rememberLevel();
         break;
+      case "longPress":
+        sheet.open(appSettings.nightStep);
+        break;
       default:
-        // tap and longPress (#7) have no consumer in this ticket.
+        // tap has no consumer.
         break;
     }
   };
@@ -182,8 +217,21 @@ export function startApp(): void {
     );
   };
 
+  // The shell's half of the long press: `hold` can only notice that the finger
+  // stayed still, so the timer lives here. Any movement or release on the clock
+  // clears it before it can fire.
+  let longPressTimer: number | null = null;
+  const stopLongPress = (): void => {
+    if (longPressTimer === null) return;
+    window.clearTimeout(longPressTimer);
+    longPressTimer = null;
+  };
+
   clockScreen.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0) return;
+    // While the sheet is open the clock takes no gesture: no dim, no double
+    // tap, no second long press. The slider's own touches never reach here.
+    if (sheet.isOpen()) return;
     // Capture keeps the drag alive past the edge of the clock screen. It throws
     // when the pointer is already gone, which must not lose the press.
     try {
@@ -191,30 +239,38 @@ export function startApp(): void {
     } catch {
       // Without capture the drag still works inside the screen's bounds.
     }
+    const onDate = isOnDate(event);
     apply(
-      gesture.down(
-        gestureState,
-        event.clientX,
-        event.clientY,
-        level,
-        isOnDate(event),
-        performance.now(),
-      ),
+      gesture.down(gestureState, event.clientX, event.clientY, level, onDate, performance.now()),
     );
+    if (!onDate) return;
+    longPressTimer = window.setTimeout(() => {
+      longPressTimer = null;
+      apply(gesture.hold(gestureState, performance.now()));
+    }, gesture.LONG_PRESS_MS);
   });
 
   clockScreen.addEventListener("pointermove", (event) => {
     if (!event.isPrimary) return;
+    stopLongPress();
+    if (sheet.isOpen()) return;
     apply(gesture.move(gestureState, event.clientX, event.clientY, performance.now()));
   });
 
   clockScreen.addEventListener("pointerup", (event) => {
     if (!event.isPrimary) return;
+    stopLongPress();
+    if (sheet.isOpen()) {
+      // The press that opened the sheet must not reopen it or toggle on release.
+      apply(gesture.cancel(gestureState));
+      return;
+    }
     apply(gesture.up(gestureState, performance.now()), true);
   });
 
   clockScreen.addEventListener("pointercancel", (event) => {
     if (!event.isPrimary) return;
+    stopLongPress();
     apply(gesture.cancel(gestureState));
     // A cancelled drag leaves the track part-way; settle it on the current screen.
     paintTrack(screen === "adoration" ? -window.innerWidth : 0, true);
@@ -229,7 +285,7 @@ export function startApp(): void {
     paintTrack(screen === "adoration" ? -window.innerWidth : 0, false);
   });
 
-  const render = (): void => {
+  const paintTime = (): void => {
     const now = new Date();
     const time = formatClock(now);
     const longDate = formatHungarianDate(now);
@@ -240,6 +296,69 @@ export function startApp(): void {
     feedDate.textContent = longDate;
   };
 
-  render();
-  window.setInterval(render, TICK_MS);
+  const renderEmpty = (): void => {
+    const message = document.createElement("p");
+    message.className = "readings-empty";
+    message.textContent = EMPTY_READINGS;
+    readings.replaceChildren(message);
+  };
+
+  const renderDay = (day: Day): void => {
+    colourDot.dataset["token"] = colorToken(day.color);
+
+    if (day.groups.length === 0) {
+      renderEmpty();
+      return;
+    }
+
+    const blocks = day.groups.map((group) => {
+      const block = document.createElement("div");
+      block.className = "reading-group";
+
+      if (group.title.length > 0) {
+        const title = document.createElement("p");
+        title.className = "reading-title";
+        title.textContent = group.title;
+        block.append(title);
+      }
+
+      const list = document.createElement("ul");
+      list.className = "reading-list";
+      for (const reading of group.readings) {
+        const item = document.createElement("li");
+        item.className = "reading-item";
+
+        const kind = document.createElement("span");
+        kind.className = "reading-kind";
+        kind.textContent = reading.kind;
+
+        const reference = document.createElement("span");
+        reference.className = "reading-ref";
+        reference.textContent = reading.ref;
+
+        item.append(kind, " ", reference);
+        list.append(item);
+      }
+
+      block.append(list);
+      return block;
+    });
+
+    readings.replaceChildren(...blocks);
+  };
+
+  const loadDay = async (dayKey: string): Promise<void> => {
+    try {
+      const response = await fetch(readingsUrl(dayKey));
+      if (!response.ok) throw new Error(`readings request failed: ${response.status}`);
+      const raw: unknown = await response.json();
+      renderDay(normalizeDay(raw, dayKey));
+    } catch {
+      renderEmpty();
+    }
+  };
+
+  paintTime();
+  window.setInterval(paintTime, TICK_MS);
+  void loadDay(liturgicalDateKey(new Date()));
 }
