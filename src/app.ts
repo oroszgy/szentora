@@ -4,6 +4,7 @@ import type { GestureIntent, GestureResult } from "./lib/gesture";
 import { colorToken, normalizeDay, readingsUrl, type Day } from "./lib/readings";
 import * as settings from "./lib/settings";
 import { formatClock, formatHungarianDate, liturgicalDateKey } from "./lib/time";
+import { wakeLockHint, type WakeLockStatus } from "./lib/wakelock";
 import { mountSheet } from "./sheet";
 
 const TICK_MS = 5_000;
@@ -40,6 +41,7 @@ export function startApp(): void {
   const colourDot = document.querySelector<HTMLElement>("#liturgical-colour");
   const clockScreen = document.querySelector<HTMLElement>("#clock-screen");
   const dimLayer = document.querySelector<HTMLElement>("#dim-layer");
+  const wakeLockHintEl = document.querySelector<HTMLElement>("#wakelock-hint");
   const sheetHost = document.querySelector<HTMLElement>("#sheet-host");
   const credit = document.querySelector<HTMLElement>(".credit");
   if (
@@ -49,6 +51,7 @@ export function startApp(): void {
     colourDot === null ||
     clockScreen === null ||
     dimLayer === null ||
+    wakeLockHintEl === null ||
     sheetHost === null
   ) {
     throw new Error("clock markup missing");
@@ -262,4 +265,55 @@ export function startApp(): void {
   paintTime();
   window.setInterval(paintTime, TICK_MS);
   void loadDay(liturgicalDateKey(new Date()));
+
+  // ADR-0004: hold the screen awake while the app is in front. The browser
+  // drops the lock when the app backgrounds, so every return to the foreground
+  // asks again; a missing API, a rejected request or a system release leaves
+  // exactly one quiet line under the readings, and a later grant removes it.
+  let wakeLockStatus: WakeLockStatus = "unsupported";
+  let wakeLockSentinel: WakeLockSentinel | null = null;
+  let wakeLockRequestPending = false;
+
+  const paintWakeLockHint = (): void => {
+    const hint = wakeLockHint(wakeLockStatus);
+    wakeLockHintEl.hidden = hint === null;
+    wakeLockHintEl.textContent = hint ?? "";
+  };
+
+  const requestWakeLock = async (): Promise<void> => {
+    if (wakeLockRequestPending) return;
+    if (typeof navigator.wakeLock?.request !== "function") {
+      wakeLockStatus = "unsupported";
+      paintWakeLockHint();
+      return;
+    }
+
+    wakeLockRequestPending = true;
+    wakeLockStatus = "requesting";
+    paintWakeLockHint();
+    try {
+      // Holding the sentinel in this closure keeps it from being garbage-collected.
+      const sentinel = await navigator.wakeLock.request("screen");
+      wakeLockSentinel = sentinel;
+      wakeLockStatus = "granted";
+      paintWakeLockHint();
+      sentinel.addEventListener("release", () => {
+        if (wakeLockSentinel !== sentinel) return;
+        wakeLockSentinel = null;
+        wakeLockStatus = "released";
+        paintWakeLockHint();
+      });
+    } catch {
+      wakeLockSentinel = null;
+      wakeLockStatus = "rejected";
+      paintWakeLockHint();
+    } finally {
+      wakeLockRequestPending = false;
+    }
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void requestWakeLock();
+  });
+  void requestWakeLock();
 }
