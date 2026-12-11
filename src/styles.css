@@ -162,15 +162,88 @@ body {
 }
 
 /*
- * The settings-sheet host: an empty slot above the dim layer for the night-step
- * sheet (ADR-0003). It is inert while empty; the sheet it later holds re-enables
- * pointer events on itself.
+ * The settings-sheet host: a slot above the dim layer for the night-step sheet
+ * (ADR-0003). It stays inert while the sheet is closed; opening the sheet
+ * re-enables pointer events for it. The sheet lives here, never in #track.
  */
 #sheet-host {
   position: fixed;
   inset: 0;
   z-index: var(--z-app-controls);
   pointer-events: none;
+}
+
+/* The full-screen hit area behind the panel: a press here dismisses the sheet. */
+.sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+/*
+ * The sheet itself, anchored to the bottom edge above the safe area. It sits
+ * above the dim layer on purpose: the control stays readable while the clock
+ * behind it keeps the remembered level.
+ */
+.sheet {
+  width: 100%;
+  max-width: 32rem;
+  padding: 1.25rem 1.5rem calc(env(safe-area-inset-bottom) + 1.25rem);
+  border-top: 1px solid #26262b;
+  border-radius: 1.25rem 1.25rem 0 0;
+  background: #141416;
+  box-shadow: 0 -1.5rem 4rem rgb(0 0 0 / 0.45);
+  pointer-events: auto;
+  text-align: left;
+}
+
+.sheet-label {
+  display: block;
+  margin-bottom: 0.9rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+#night-step {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--ink);
+}
+
+#night-step:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 0.35rem;
+}
+
+.sheet-value {
+  min-width: 2.4rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-done {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 1.25rem;
+  border: 1px solid #34343a;
+  border-radius: 0.75rem;
+  background: #1d1d21;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.sheet-done:active {
+  background: #26262b;
 }
 
 #clock {
@@ -241,6 +314,13 @@ body {
   font-size: 0.9em;
 }
 
+/* ADR-0004: the screen may sleep. A quiet note like the empty state, not an error. */
+.wakelock-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(0.7rem, 2.8vw, 0.8rem);
+}
+
 /* Provenance: one quiet line at the bottom of the clock (ADR-0006). */
 .credit {
   margin: 0;
@@ -294,6 +374,10 @@ body {
 
   .credit {
     font-size: 0.6rem;
+  }
+
+  .wakelock-hint {
+    font-size: 0.66rem;
   }
 }
 
