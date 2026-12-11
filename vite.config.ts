@@ -14,8 +14,7 @@ export default defineConfig({
       manifest: {
         name: "Szentóra",
         short_name: "Szentóra",
-        description:
-          "Imaóra: teljes képernyős óra a napi olvasmányokkal és élő szentségimádással.",
+        description: "Imaóra: teljes képernyős óra a napi olvasmányokkal és élő szentségimádással.",
         lang: "hu",
         start_url: base,
         scope: base,
@@ -37,7 +36,26 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,png,svg,woff2}"],
         navigateFallback: `${base}index.html`,
-        // Readings caching lands with ADR-0002; the shell is all that is precached today.
+        runtimeCaching: [
+          {
+            // ADR-0002: a live day file always beats a cached one, yet a cold
+            // offline launch still has something to paint. Only a 200 is
+            // stored: upstream answers a day it has not published with a 404
+            // HTML page, which must never end up in the cache.
+            urlPattern:
+              /^https:\/\/szentjozsefhackathon\.github\.io\/napi-lelki-batyu\/\d{4}-\d{2}-\d{2}\.json$/,
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "readings",
+              networkTimeoutSeconds: 3,
+              expiration: {
+                maxAgeSeconds: 60 * 60 * 24 * 7,
+                maxEntries: 30,
+              },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],

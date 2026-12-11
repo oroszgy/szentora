@@ -155,6 +155,133 @@ function joinedTitles(left: string, right: string): string {
 }
 
 /**
+ * How long a failed attempt waits before the clock tick retries it (ADR-0002).
+ * Visible again, or a new Budapest day, retries immediately regardless.
+ */
+export const RETRY_AFTER_MS = 60 * 60 * 1000;
+
+/**
+ * The fetch policy's whole memory. `key` is the Budapest day the clock is on;
+ * `shown` is what is painted and may still belong to an earlier day after a
+ * night offline. Nothing here announces staleness: open question 1 is open, so
+ * a failure only decides when the next attempt happens.
+ */
+export type DayState = {
+  key: string;
+  shown: Day | null;
+  attemptedKey: string | null;
+  lastAttemptAt: number | null;
+  failed: boolean;
+};
+
+export type Event =
+  | { type: "tick"; key: string; now: number }
+  | { type: "visible"; key: string; now: number }
+  | { type: "loaded"; day: Day; now: number }
+  | { type: "failed"; now: number; key: string };
+
+export type DayTransition = { state: DayState; fetch: boolean };
+
+/** The state the shell starts from, with an optional day read from storage. */
+export function startDayState(key: string, shown: Day | null = null): DayState {
+  return { key, shown, attemptedKey: null, lastAttemptAt: null, failed: false };
+}
+
+/** Two painted days are the same reading; a reload must not repaint them. */
+function sameDay(a: Day, b: Day): boolean {
+  if (a.key !== b.key || a.color !== b.color || a.groups.length !== b.groups.length) return false;
+  return a.groups.every((group, index) => {
+    const other = b.groups[index];
+    return (
+      other !== undefined &&
+      group.title === other.title &&
+      sameReadings(group.readings, other.readings)
+    );
+  });
+}
+
+/**
+ * Decides, for one event, whether the shell must fetch. A day is attempted at
+ * most once until an event says otherwise, so an in-flight request is not
+ * duplicated by the next clock tick.
+ */
+export function nextDayState(state: DayState, event: Event): DayTransition {
+  switch (event.type) {
+    case "tick": {
+      // Midnight: fetch the new day, keep painting the old one until it lands.
+      if (event.key !== state.key) {
+        return {
+          state: {
+            key: event.key,
+            shown: state.shown,
+            attemptedKey: event.key,
+            lastAttemptAt: event.now,
+            failed: false,
+          },
+          fetch: true,
+        };
+      }
+
+      const retryDue =
+        state.failed &&
+        state.lastAttemptAt !== null &&
+        event.now - state.lastAttemptAt >= RETRY_AFTER_MS;
+      if (state.attemptedKey !== state.key || retryDue) {
+        // `failed` stays true while the retry is in flight: a request that never
+        // resolves must not stop the hourly tick from trying again.
+        return {
+          state: { ...state, attemptedKey: state.key, lastAttemptAt: event.now },
+          fetch: true,
+        };
+      }
+
+      return { state, fetch: false };
+    }
+
+    case "visible":
+      return {
+        state: {
+          key: event.key,
+          shown: state.shown,
+          attemptedKey: event.key,
+          lastAttemptAt: event.now,
+          failed: event.key === state.key ? state.failed : false,
+        },
+        fetch: true,
+      };
+
+    case "loaded": {
+      // The shell only fetches the current day, so a different key is a response
+      // from before midnight: the clock has moved on, and painting yesterday
+      // after midnight would be wrong.
+      if (event.day.key !== state.key) return { state, fetch: false };
+
+      const unchanged = state.shown !== null && sameDay(state.shown, event.day);
+      if (unchanged && !state.failed) return { state, fetch: false };
+
+      return {
+        state: {
+          ...state,
+          shown: unchanged && state.shown !== null ? state.shown : event.day,
+          attemptedKey: state.key,
+          lastAttemptAt: event.now,
+          failed: false,
+        },
+        fetch: false,
+      };
+    }
+
+    case "failed":
+      // A failure for a day the clock has left says nothing about today.
+      if (event.key !== state.key) return { state, fetch: false };
+      return {
+        state: { ...state, attemptedKey: event.key, lastAttemptAt: event.now, failed: true },
+        fetch: false,
+      };
+  }
+}
+
+/**
  * The only code that knows upstream's day-file shape (ADR-0002). Malformed or
  * empty input yields a day without groups; it never throws.
  */
@@ -181,4 +308,71 @@ export function normalizeDay(raw: unknown, dayKey: string): Day {
   }
 
   return { key: dayKey, color: colorOf(celebrations), groups };
+}
+
+/** Where the shell keeps the last good day for an offline launch (ADR-0002). */
+export const DAY_STORAGE_KEY = "szentora.day";
+
+function storedReading(value: unknown): Reading | null {
+  if (!isRecord(value)) return null;
+  const kind = value["kind"];
+  const ref = value["ref"];
+  if (typeof kind !== "string") return null;
+  const canonical = CANONICAL_KINDS[kind];
+  if (canonical === undefined) return null;
+  if (typeof ref !== "string" || ref.trim().length === 0) return null;
+  return { kind: canonical, ref };
+}
+
+function storedGroup(value: unknown): Group | null {
+  if (!isRecord(value)) return null;
+  const title = value["title"];
+  const readings = value["readings"];
+  if (typeof title !== "string" || !Array.isArray(readings)) return null;
+
+  const parsed: Reading[] = [];
+  for (const raw of readings) {
+    const reading = storedReading(raw);
+    if (reading === null) return null;
+    parsed.push(reading);
+  }
+  return { title, readings: parsed };
+}
+
+function storedDay(value: unknown): Day | null {
+  if (!isRecord(value)) return null;
+  const key = value["key"];
+  const color = value["color"];
+  const groups = value["groups"];
+  if (typeof key !== "string" || key.trim().length === 0) return null;
+  if (typeof color !== "string" || !Array.isArray(groups)) return null;
+
+  const parsed: Group[] = [];
+  for (const raw of groups) {
+    const group = storedGroup(raw);
+    if (group === null) return null;
+    parsed.push(group);
+  }
+  return { key, color, groups: parsed };
+}
+
+/**
+ * Reads the day remembered from an earlier launch. localStorage outlives the
+ * code that wrote it, so anything short of the normalised shape is no day at
+ * all: the shell then starts with nothing painted and fetches.
+ */
+export function parseStoredDay(raw: string | null): Day | null {
+  if (raw === null || raw.trim().length === 0) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  return storedDay(parsed);
+}
+
+/** The JSON the shell writes once a fetched day is painted. */
+export function serializeDay(day: Day): string {
+  return JSON.stringify(day);
 }
