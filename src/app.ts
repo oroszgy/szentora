@@ -9,12 +9,13 @@ import {
   nextDayState,
   normalizeDay,
   parseStoredDay,
+  readingsMessage,
   readingsUrl,
   serializeDay,
   startDayState,
   type Day,
+  type DayEvent,
   type DayState,
-  type Event as DayEvent,
 } from "./lib/readings";
 import * as settings from "./lib/settings";
 import { formatClock, formatHungarianDate, liturgicalDateKey } from "./lib/time";
@@ -24,13 +25,14 @@ import { mountSheet } from "./sheet";
 
 const TICK_MS = 5_000;
 
+/** One readings attempt may not hang forever; a timed-out attempt counts as failed (ADR-0002). */
+const FETCH_TIMEOUT_MS = 8_000;
+
 /** The slide between the two screens; reduced motion drops it in the stylesheet. */
 const TRACK_TRANSITION = "transform 240ms ease";
 
 /** The iframe's Hungarian accessible name (ADR-0005). */
 const ADORATION_FRAME_TITLE = "Élő szentségimádás – EWTN";
-
-const EMPTY_READINGS = "A mai olvasmányok nem érhetők el.";
 
 /** The screen the track is committed to. The feed owns its own touches. */
 type Screen = "clock" | "adoration";
@@ -124,6 +126,9 @@ export function startApp(): void {
     track.style.transform = `translateX(${clampTrackDx(dx, window.innerWidth)}px)`;
   };
 
+  /** Where the track rests for the screen it is committed to. */
+  const restingTrackDx = (): number => (screen === "adoration" ? -window.innerWidth : 0);
+
   /** The fallback is the feed's stand-in: never shown on the clock or while mounted. */
   const paintAdoration = (): void => {
     offlineBox.hidden = screen !== "adoration" || feedMounted;
@@ -163,16 +168,18 @@ export function startApp(): void {
 
   const showAdoration = (): void => {
     screen = "adoration";
-    paintTrack(-window.innerWidth, true);
+    paintTrack(restingTrackDx(), true);
     back.hidden = false;
+    watchLink.hidden = false;
     syncFeed();
     paintAdoration();
   };
 
   const showClock = (): void => {
     screen = "clock";
-    paintTrack(0, true);
+    paintTrack(restingTrackDx(), true);
     back.hidden = true;
+    watchLink.hidden = true;
     paintAdoration();
   };
 
@@ -279,7 +286,7 @@ export function startApp(): void {
       stopLongPress();
       return;
     }
-    apply(gesture.move(gestureState, event.clientX, event.clientY, performance.now()));
+    apply(gesture.move(gestureState, event.clientX, event.clientY));
     // A drift under MOVE_THRESHOLD_PX keeps the press `pressed` — a real finger
     // never stays perfectly still — so the long-press timer must survive it.
     // Only a recognised drag (dim or swipe) clears the timer.
@@ -302,7 +309,7 @@ export function startApp(): void {
     stopLongPress();
     apply(gesture.cancel(gestureState));
     // A cancelled drag leaves the track part-way; settle it on the current screen.
-    paintTrack(screen === "adoration" ? -window.innerWidth : 0, true);
+    paintTrack(restingTrackDx(), true);
   });
 
   // The viewport width sets both the drag span and the track's far edge. Refresh
@@ -311,7 +318,7 @@ export function startApp(): void {
   window.addEventListener("resize", () => {
     if (gestureState.phase !== "idle") return;
     gestureState = gesture.initialGestureState(window.innerWidth, window.innerHeight);
-    paintTrack(screen === "adoration" ? -window.innerWidth : 0, false);
+    paintTrack(restingTrackDx(), false);
   });
 
   const paintTime = (): void => {
@@ -325,21 +332,14 @@ export function startApp(): void {
     feedDate.textContent = longDate;
   };
 
-  const renderEmpty = (): void => {
+  const renderMessage = (text: string): void => {
     const message = document.createElement("p");
     message.className = "readings-empty";
-    message.textContent = EMPTY_READINGS;
+    message.textContent = text;
     readings.replaceChildren(message);
   };
 
   const renderDay = (day: Day): void => {
-    colourDot.dataset["token"] = colorToken(day.color);
-
-    if (day.groups.length === 0) {
-      renderEmpty();
-      return;
-    }
-
     const blocks = day.groups.map((group) => {
       const block = document.createElement("div");
       block.className = "reading-group";
@@ -377,10 +377,30 @@ export function startApp(): void {
   };
 
   /**
+   * The one place the readings region is written. Story 20: a cold start with
+   * nothing stored and a fetch still in flight leaves the region empty; the
+   * empty line appears only for a day that really has no readings, or a failure
+   * that left nothing behind. A painted day always wins.
+   */
+  const paintReadings = (): void => {
+    const shown = dayState.shown;
+    if (shown !== null) colourDot.dataset["token"] = colorToken(shown.color);
+
+    const message = readingsMessage(dayState);
+    if (message !== null) {
+      renderMessage(message);
+    } else if (shown !== null) {
+      renderDay(shown);
+    } else {
+      readings.replaceChildren();
+    }
+  };
+
+  /**
    * The day's fetch policy (ADR-0002). The pure machine decides when an attempt
    * is due; the shell owns the network, the storage and the paint. Painting
-   * happens only when `shown` is a new day, so a duplicate load or a failure
-   * never re-renders (or blanks) what is on screen.
+   * happens only when a new day is shown or the empty line's decision changes,
+   * so a duplicate load or a failure never re-renders (or blanks) the screen.
    */
   let dayState: DayState = startDayState(
     liturgicalDateKey(new Date()),
@@ -388,20 +408,28 @@ export function startApp(): void {
   );
 
   const dispatchDay = (event: DayEvent): void => {
-    const before = dayState.shown;
+    const beforeShown = dayState.shown;
+    const beforeMessage = readingsMessage(dayState);
     const transition = nextDayState(dayState, event);
     dayState = transition.state;
 
-    if (dayState.shown !== before && dayState.shown !== null) {
-      renderDay(dayState.shown);
+    if (dayState.shown !== beforeShown || readingsMessage(dayState) !== beforeMessage) {
+      paintReadings();
+    }
+    if (dayState.shown !== beforeShown && dayState.shown !== null) {
       writeStorage(DAY_STORAGE_KEY, serializeDay(dayState.shown));
     }
     if (transition.fetch) void fetchDay(dayState.key);
   };
 
   const fetchDay = async (key: string): Promise<void> => {
+    // A request that never settles must still end the attempt, or `failed` never
+    // arms the hourly retry (story 18). Aborting rejects both the fetch and a
+    // body read still in flight; the catch turns either into the same failure.
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const response = await fetch(readingsUrl(key));
+      const response = await fetch(readingsUrl(key), { signal: controller.signal });
       if (!response.ok) throw new Error(`readings request failed: ${response.status}`);
       // Upstream answers a day it has not published with a 404 HTML page, so a
       // day only counts once its body parsed as JSON.
@@ -409,6 +437,8 @@ export function startApp(): void {
       dispatchDay({ type: "loaded", day: normalizeDay(raw, key), now: Date.now() });
     } catch {
       dispatchDay({ type: "failed", key, now: Date.now() });
+    } finally {
+      window.clearTimeout(timeout);
     }
   };
 
@@ -420,10 +450,9 @@ export function startApp(): void {
   };
 
   // The remembered day is painted before any fetch, so an offline launch is
-  // instant and still tells what to read. With nothing remembered, the honest
-  // empty line is what shows and what a failure leaves untouched.
-  if (dayState.shown !== null) renderDay(dayState.shown);
-  else renderEmpty();
+  // instant and still tells what to read. With nothing remembered the region
+  // stays empty: the first fetch is in flight, not a result (story 20).
+  paintReadings();
 
   tick();
   window.setInterval(tick, TICK_MS);

@@ -3,17 +3,17 @@
 A static, installable web app: a fullscreen prayer clock with the daily Catholic reading references,
 one swipe from the EWTN live adoration feed. Hungarian UI, iPhone-first, GitHub Pages.
 
-**This repository is a stub.** It boots and paints the time; readings, gestures, dim, wake lock and
-the player are not built. Their decisions are settled in `docs/adr/` — build against those, not from
-scratch.
+**v1 is built.** The clock paints the time, the Budapest day's readings, dim, the night-step sheet,
+the adoration feed and the wake lock. The decisions live in `docs/adr/`; the few still open are in
+`docs/open-questions.md` — check before hardening one of them into "the way it is".
 
 ## Where the truth lives
 
 - `docs/adr/` — decisions and their reasons. Read the ones covering the area before proposing work; a
   contradiction belongs in the first message, not after the user answered.
-- `docs/open-questions.md` — decisions taken provisionally during the initial grilling, still awaiting
-  confirmation. Do not harden one of them into "the way it is" without asking.
-- `README.md` — the intended app and the platform limits it accepts.
+- `docs/open-questions.md` — decisions still awaiting confirmation, plus the device checks owed. Do
+  not harden one of them into "the way it is" without asking.
+- `README.md` — what the app does and the platform limits it accepts.
 
 ## Facts about the data source
 
@@ -52,10 +52,18 @@ npm run build     # production build into dist/; BASE_PATH=/<repo>/ for project 
 
 ```
 src/main.ts           registers the service worker, starts the app
-src/app.ts            the stub shell: paints the time
-src/config.ts         the video id and the readings base URL (decided values, not wired yet)
-src/lib/time.ts       clock and Hungarian date formatting (the seeded TDD example)
-index.html            both screens exist in markup; the adoration one is hidden
+src/app.ts            the DOM shell: screens, dim, gestures, fetch policy, wake lock
+src/config.ts         the video id and the readings base URL
+src/sheet.ts          the night-step sheet: slider, current value, kész
+src/lib/time.ts       clock and Hungarian date formatting
+src/lib/readings.ts   upstream shape, fetch policy and the stored day
+src/lib/dim.ts        dim levels, the drag mapping, the night toggle
+src/lib/gesture.ts    the pointer reducer: dim, swipe, long press, taps
+src/lib/settings.ts   the persisted night step
+src/lib/adoration.ts  the feed URL and the online/offline decision
+src/lib/wakelock.ts   the quiet line when the screen may sleep
+src/lib/track.ts      the two edges of the horizontal track
+index.html            both screens in markup; the adoration one waits offscreen
 src/styles.css        the one stylesheet
 ```
 

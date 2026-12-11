@@ -4,13 +4,15 @@
  * because localStorage outlives the code that wrote it.
  */
 
+import { DIM_CEILING } from "./dim";
+
 export const SETTINGS_STORAGE_KEY = "szentora.settings";
 
 export const DEFAULT_NIGHT_STEP = 0.6;
 
-/** The sheet's slider runs from 0.2 to 0.92 in 0.01 steps (ADR-0003). */
+/** The sheet's slider runs from 0.2 to the dim ceiling in 0.01 steps (ADR-0003). */
 export const NIGHT_STEP_MIN = 0.2;
-export const NIGHT_STEP_MAX = 0.92;
+export const NIGHT_STEP_MAX = DIM_CEILING;
 export const NIGHT_STEP_STEP = 0.01;
 
 export type Settings = { nightStep: number };

@@ -12,7 +12,9 @@ build-time data pipeline.
 ## Decision
 
 - **Vite + TypeScript, vanilla DOM.** No UI framework: the DOM shell (`src/app.ts`) is a few hundred
-  lines and the state is three variables (screen, dim level, today's readings).
+  lines, and its state stays small and cohesive — the current screen, the dim level, the night step,
+  the readings fetch state and the wake-lock status, each decided by a pure module and held by the
+  shell.
 - **Pure logic in `src/lib/`, tested with Vitest.** Time and date formatting, reading normalisation,
   dim mapping and gesture decisions are plain functions with unit tests.
 - **`vite-plugin-pwa`** for the manifest, the service worker and the readings runtime cache.

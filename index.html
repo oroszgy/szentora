@@ -68,10 +68,13 @@
             <span id="adoration-date"></span>
           </div>
 
-          <!-- Shown while the feed is offline; the shell fills in the link. -->
+          <!--
+            Shown while the feed is offline. The link out is not here: it stays
+            on the screen in both states, so a stream that merely ended still has
+            a remedy (ADR-0005, story 47).
+          -->
           <div id="adoration-offline" hidden>
             <p>Nincs hálózat — az élő szentségimádás most nem érhető el.</p>
-            <a id="adoration-watch-link" target="_blank" rel="noreferrer">Megnyitás a YouTube-on</a>
           </div>
         </section>
       </div>
@@ -80,11 +83,14 @@
       <div id="dim-layer" aria-hidden="true"></div>
 
       <!--
-        ADR-0005: the feed's only app-owned control. It sits above the dim layer
-        with the sheet host, so the way out of the feed stays findable; the feed
-        itself owns every other touch.
+        ADR-0005: the two app-owned controls over the feed — the way back bottom
+        left, the link out bottom right — above the dim layer so they stay
+        findable at any dim level. The feed owns every other touch.
       -->
       <button id="back-control" type="button" aria-label="Vissza az órához" hidden>← óra</button>
+      <a id="adoration-watch-link" target="_blank" rel="noopener noreferrer" hidden
+        >Megnyitás a YouTube-on</a
+      >
 
       <!-- ADR-0003: empty slot for the settings sheet, above the dim layer. -->
       <div id="sheet-host"></div>

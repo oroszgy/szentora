@@ -92,10 +92,22 @@ function flattenParts(parts: unknown): Record<string, unknown>[] {
   return flat;
 }
 
+/** The one Hungarian line used when there is genuinely nothing to show (story 20). */
+const READINGS_EMPTY = "A mai olvasmányok nem érhetők el.";
+
+/** One reading's identity, shared by the dedupe set and the equality check. */
+function readingKey(reading: Reading): string {
+  return JSON.stringify([reading.kind, reading.ref]);
+}
+
 /** The seven known Hungarian colour words; anything else is the app's gold. */
 export function colorToken(color: string): ColorToken {
-  const word = color.split("|")[0]?.trim().toLowerCase() ?? "";
-  return COLOR_TOKENS[word] ?? "gold";
+  return COLOR_TOKENS[colorWord(color).toLowerCase()] ?? "gold";
+}
+
+/** Upstream can send `lila|fehér`; the first word is the one the dot paints. */
+function colorWord(raw: string): string {
+  return raw.split("|")[0]?.trim() ?? "";
 }
 
 /** One celebration's usable readings: deduped, in liturgical order. */
@@ -108,7 +120,7 @@ function readingsOf(celebration: Record<string, unknown>): Reading[] {
     const ref = readingRef(part);
     if (kind === null || ref === null) continue;
 
-    const identity = JSON.stringify([kind, ref]);
+    const identity = readingKey({ kind, ref });
     if (seen.has(identity)) continue;
     seen.add(identity);
     collected.push({ kind, ref });
@@ -129,13 +141,13 @@ function titleOf(celebration: Record<string, unknown>): string {
   return "";
 }
 
-/** The day's colour is the first celebration's word; `|` picks the first. */
+/** The day's colour is the first celebration's word, before any `|`. */
 function colorOf(celebrations: unknown[]): string {
   const first = celebrations.find(isRecord);
   if (first === undefined) return "";
   const colorText = first["colorText"];
   if (typeof colorText !== "string") return "";
-  return colorText.split("|")[0]?.trim() ?? "";
+  return colorWord(colorText);
 }
 
 function sameReadings(a: Reading[], b: Reading[]): boolean {
@@ -143,7 +155,7 @@ function sameReadings(a: Reading[], b: Reading[]): boolean {
     a.length === b.length &&
     a.every((reading, index) => {
       const other = b[index];
-      return other !== undefined && other.kind === reading.kind && other.ref === reading.ref;
+      return other !== undefined && readingKey(other) === readingKey(reading);
     })
   );
 }
@@ -174,7 +186,7 @@ export type DayState = {
   failed: boolean;
 };
 
-export type Event =
+export type DayEvent =
   | { type: "tick"; key: string; now: number }
   | { type: "visible"; key: string; now: number }
   | { type: "loaded"; day: Day; now: number }
@@ -185,6 +197,19 @@ export type DayTransition = { state: DayState; fetch: boolean };
 /** The state the shell starts from, with an optional day read from storage. */
 export function startDayState(key: string, shown: Day | null = null): DayState {
   return { key, shown, attemptedKey: null, lastAttemptAt: null, failed: false };
+}
+
+/**
+ * What the readings region should say beyond the day itself (story 20). A cold
+ * launch with nothing stored and a fetch still in flight says nothing; the
+ * empty line belongs to a day that really has no readings, or to a failure that
+ * left nothing to paint. A painted day always speaks for itself.
+ */
+export function readingsMessage(state: DayState): string | null {
+  if (state.shown !== null) {
+    return state.shown.groups.length === 0 ? READINGS_EMPTY : null;
+  }
+  return state.failed ? READINGS_EMPTY : null;
 }
 
 /** Two painted days are the same reading; a reload must not repaint them. */
@@ -205,7 +230,7 @@ function sameDay(a: Day, b: Day): boolean {
  * most once until an event says otherwise, so an in-flight request is not
  * duplicated by the next clock tick.
  */
-export function nextDayState(state: DayState, event: Event): DayTransition {
+export function nextDayState(state: DayState, event: DayEvent): DayTransition {
   switch (event.type) {
     case "tick": {
       // Midnight: fetch the new day, keep painting the old one until it lands.

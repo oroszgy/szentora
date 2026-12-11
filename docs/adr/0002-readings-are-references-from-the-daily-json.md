@@ -1,6 +1,7 @@
 # 0002 — Readings are references, read from the per-day JSON at runtime
 
-- **Status:** accepted (references only, runtime fetch); provisional (day boundary and failure policy)
+- **Status:** accepted (references only, runtime fetch, cache and failure policy implemented);
+  provisional (whether a stale day gets a marker — open question 1)
 - **Date:** 2026-12-10
 
 ## Context
@@ -10,8 +11,8 @@ window), `YYYY.json` (a full year), and `YYYY-MM-DD.json` (one day, ~3–5 KB, C
 needs the day's references: `olvasmány`, `zsoltár`, `evangélium` with their citations.
 
 Shipping the full text was considered and rejected for v1: it changes the character of a clock into a
-reader, and it needs a reading UI that this stub does not have. The daily file already carries the
-full texts, so that door stays open.
+reader, and it needs a reading UI that v1 does not have. The daily file already carries the full texts,
+so that door stays open.
 
 ## Decision
 

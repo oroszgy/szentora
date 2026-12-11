@@ -23,7 +23,6 @@ export type SheetOptions = {
 
 export type Sheet = {
   open(nightStep: number): void;
-  close(): void;
   isOpen(): boolean;
 };
 
@@ -114,7 +113,6 @@ export function mountSheet(host: HTMLElement, options: SheetOptions): Sheet {
       host.style.pointerEvents = "auto";
       slider.focus({ preventScroll: true });
     },
-    close,
     isOpen(): boolean {
       return open;
     },

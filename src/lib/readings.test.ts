@@ -5,10 +5,12 @@ import {
   nextDayState,
   normalizeDay,
   parseStoredDay,
+  readingsMessage,
   readingsUrl,
   serializeDay,
   startDayState,
   type Day,
+  type DayState,
 } from "./readings";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -437,6 +439,38 @@ describe("nextDayState — loaded days", () => {
 
     expect(result.fetch).toBe(false);
     expect(result.state).toBe(state);
+  });
+});
+
+describe("readingsMessage", () => {
+  const state = (overrides: Partial<DayState>): DayState => ({
+    key: "2026-12-11",
+    shown: null,
+    attemptedKey: "2026-12-11",
+    lastAttemptAt: 1_000,
+    failed: false,
+    ...overrides,
+  });
+
+  it("stays silent on a cold start whose first fetch is still in flight", () => {
+    expect(readingsMessage(state({ attemptedKey: null, lastAttemptAt: null }))).toBeNull();
+  });
+
+  it("says nothing while a good day is painted", () => {
+    expect(readingsMessage(state({ shown: day("2026-12-11") }))).toBeNull();
+  });
+
+  it("speaks when a loaded day has no readings at all", () => {
+    const empty: Day = { key: "2026-12-11", color: "", groups: [] };
+    expect(readingsMessage(state({ shown: empty }))).toBe("A mai olvasmányok nem érhetők el.");
+  });
+
+  it("speaks when a failure leaves nothing to show", () => {
+    expect(readingsMessage(state({ failed: true }))).toBe("A mai olvasmányok nem érhetők el.");
+  });
+
+  it("stays silent when a failure leaves an earlier day painted", () => {
+    expect(readingsMessage(state({ shown: day("2026-12-11"), failed: true }))).toBeNull();
   });
 });
 

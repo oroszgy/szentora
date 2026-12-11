@@ -17,7 +17,8 @@
   /*
    * The app's stacking ladder. Extend it by naming a new layer here, never by
    * guessing a z-index next to an existing one:
-   *   screens (base) -> dim layer -> app-owned controls (sheet host, back control)
+   *   screens (base) -> dim layer -> app-owned controls (sheet host, back control,
+   *   watch link)
    */
   --z-screens: 0;
   --z-dim: 100;
@@ -205,8 +206,9 @@ body {
 }
 
 /*
- * The offline stand-in for the embed: a quiet line and the link out. Only one
- * of it and the iframe is ever present; the shell toggles `hidden`.
+ * The offline stand-in for the embed: a quiet line. The link out is not part of
+ * it — it is a permanent app-owned control (ADR-0005). Only one of the stand-in
+ * and the iframe is ever present; the shell toggles `hidden`.
  */
 #adoration-offline {
   position: relative;
@@ -227,26 +229,19 @@ body {
   line-height: 1.5;
 }
 
-#adoration-watch-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 0.5rem;
-  color: var(--ink);
-  font-size: 0.9rem;
-  text-underline-offset: 0.2em;
-}
-
 /*
- * The way out of the feed, bottom left and clear of the home indicator. It is
- * part of the app-owned controls layer, above the dim layer, because a control
- * you cannot find at 0.92 is not a way out (ADR-0005).
+ * The two app-owned controls over the feed: the way back bottom left and the
+ * link out bottom right (ADR-0005, story 47). Both are part of the app-owned
+ * controls layer, above the dim layer, because a control you cannot find at
+ * 0.92 is not a control.
  */
-#back-control {
+#back-control,
+#adoration-watch-link {
   position: fixed;
-  left: calc(env(safe-area-inset-left) + 1rem);
   bottom: calc(env(safe-area-inset-bottom) + 1rem);
   z-index: var(--z-app-controls);
+  display: inline-flex;
+  align-items: center;
   min-width: 44px;
   min-height: 44px;
   padding: 0.65rem 1.05rem;
@@ -257,13 +252,23 @@ body {
   font: inherit;
   font-size: 0.95rem;
   line-height: 1.2;
+  text-decoration: none;
   pointer-events: auto;
   cursor: pointer;
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
 
-#back-control:focus-visible {
+#back-control {
+  left: calc(env(safe-area-inset-left) + 1rem);
+}
+
+#adoration-watch-link {
+  right: calc(env(safe-area-inset-right) + 1rem);
+}
+
+#back-control:focus-visible,
+#adoration-watch-link:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
