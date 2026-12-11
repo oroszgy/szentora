@@ -4,6 +4,7 @@ import type { GestureIntent, GestureResult } from "./lib/gesture";
 import { colorToken, normalizeDay, readingsUrl, type Day } from "./lib/readings";
 import * as settings from "./lib/settings";
 import { formatClock, formatHungarianDate, liturgicalDateKey } from "./lib/time";
+import { mountSheet } from "./sheet";
 
 const TICK_MS = 5_000;
 
@@ -39,6 +40,7 @@ export function startApp(): void {
   const colourDot = document.querySelector<HTMLElement>("#liturgical-colour");
   const clockScreen = document.querySelector<HTMLElement>("#clock-screen");
   const dimLayer = document.querySelector<HTMLElement>("#dim-layer");
+  const sheetHost = document.querySelector<HTMLElement>("#sheet-host");
   const credit = document.querySelector<HTMLElement>(".credit");
   if (
     clock === null ||
@@ -46,7 +48,8 @@ export function startApp(): void {
     readings === null ||
     colourDot === null ||
     clockScreen === null ||
-    dimLayer === null
+    dimLayer === null ||
+    sheetHost === null
   ) {
     throw new Error("clock markup missing");
   }
@@ -55,7 +58,7 @@ export function startApp(): void {
   // on the credit link. A press on the credit is a link tap, not a gesture.
   credit?.addEventListener("pointerdown", (event) => event.stopPropagation());
 
-  const appSettings = settings.parseSettings(readStorage(settings.SETTINGS_STORAGE_KEY));
+  let appSettings = settings.parseSettings(readStorage(settings.SETTINGS_STORAGE_KEY));
   let level = dim.parseLevel(readStorage(dim.DIM_STORAGE_KEY));
   let gestureState = gesture.initialGestureState(window.innerWidth, window.innerHeight);
 
@@ -67,6 +70,17 @@ export function startApp(): void {
   };
   const rememberLevel = (): void => writeStorage(dim.DIM_STORAGE_KEY, String(level));
   paintLevel(level);
+
+  /**
+   * The sheet writes its value through here, so the next double tap and the
+   * next launch both use the chosen step instead of the launch-time copy.
+   */
+  const chooseNightStep = (nightStep: number): void => {
+    appSettings = { nightStep: settings.clampNightStep(nightStep) };
+    writeStorage(settings.SETTINGS_STORAGE_KEY, settings.serializeSettings(appSettings));
+  };
+
+  const sheet = mountSheet(sheetHost, { onNightStep: chooseNightStep });
 
   /**
    * Act on one reducer result. `persist` is true on release, so a drag writes
@@ -86,8 +100,11 @@ export function startApp(): void {
         paintLevel(dim.toggleNight(level, appSettings.nightStep));
         rememberLevel();
         break;
+      case "longPress":
+        sheet.open(appSettings.nightStep);
+        break;
       default:
-        // tap, longPress (#7) and swipe (#8) have no consumer in this ticket.
+        // tap and swipe (#8) have no consumer in this ticket.
         break;
     }
   };
@@ -103,8 +120,21 @@ export function startApp(): void {
     );
   };
 
+  // The shell's half of the long press: `hold` can only notice that the finger
+  // stayed still, so the timer lives here. Any movement or release on the clock
+  // clears it before it can fire.
+  let longPressTimer: number | null = null;
+  const stopLongPress = (): void => {
+    if (longPressTimer === null) return;
+    window.clearTimeout(longPressTimer);
+    longPressTimer = null;
+  };
+
   clockScreen.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0) return;
+    // While the sheet is open the clock takes no gesture: no dim, no double
+    // tap, no second long press. The slider's own touches never reach here.
+    if (sheet.isOpen()) return;
     // Capture keeps the drag alive past the edge of the clock screen. It throws
     // when the pointer is already gone, which must not lose the press.
     try {
@@ -112,30 +142,38 @@ export function startApp(): void {
     } catch {
       // Without capture the drag still works inside the screen's bounds.
     }
+    const onDate = isOnDate(event);
     apply(
-      gesture.down(
-        gestureState,
-        event.clientX,
-        event.clientY,
-        level,
-        isOnDate(event),
-        performance.now(),
-      ),
+      gesture.down(gestureState, event.clientX, event.clientY, level, onDate, performance.now()),
     );
+    if (!onDate) return;
+    longPressTimer = window.setTimeout(() => {
+      longPressTimer = null;
+      apply(gesture.hold(gestureState, performance.now()));
+    }, gesture.LONG_PRESS_MS);
   });
 
   clockScreen.addEventListener("pointermove", (event) => {
     if (!event.isPrimary) return;
+    stopLongPress();
+    if (sheet.isOpen()) return;
     apply(gesture.move(gestureState, event.clientX, event.clientY, performance.now()));
   });
 
   clockScreen.addEventListener("pointerup", (event) => {
     if (!event.isPrimary) return;
+    stopLongPress();
+    if (sheet.isOpen()) {
+      // The press that opened the sheet must not reopen it or toggle on release.
+      apply(gesture.cancel(gestureState));
+      return;
+    }
     apply(gesture.up(gestureState, performance.now()), true);
   });
 
   clockScreen.addEventListener("pointercancel", (event) => {
     if (!event.isPrimary) return;
+    stopLongPress();
     apply(gesture.cancel(gestureState));
   });
 

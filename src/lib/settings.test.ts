@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_NIGHT_STEP, clampNightStep, parseSettings, serializeSettings } from "./settings";
+import {
+  DEFAULT_NIGHT_STEP,
+  clampNightStep,
+  formatNightStep,
+  parseSettings,
+  serializeSettings,
+} from "./settings";
 
 describe("defaults", () => {
   it("uses 0.6 as the night step", () => {
@@ -60,5 +66,21 @@ describe("clampNightStep", () => {
     expect(clampNightStep(0.95)).toBe(0.92);
     expect(clampNightStep(0.3333)).toBe(0.33);
     expect(clampNightStep(Number.NaN)).toBe(DEFAULT_NIGHT_STEP);
+  });
+});
+
+describe("formatNightStep", () => {
+  it("writes Hungarian decimals without a padded zero", () => {
+    expect(formatNightStep(0.6)).toBe("0,6");
+    expect(formatNightStep(0.2)).toBe("0,2");
+    expect(formatNightStep(0.92)).toBe("0,92");
+    expect(formatNightStep(0.55)).toBe("0,55");
+  });
+
+  it("rounds to the slider's step and clamps before formatting", () => {
+    expect(formatNightStep(0.3333)).toBe("0,33");
+    expect(formatNightStep(0.004)).toBe("0,2");
+    expect(formatNightStep(4)).toBe("0,92");
+    expect(formatNightStep(Number.NaN)).toBe("0,6");
   });
 });
