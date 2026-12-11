@@ -6,6 +6,7 @@
   "description": "Szentóra — fullscreen prayer clock with the daily readings and live adoration",
   "scripts": {
     "dev": "vite",
+    "prototype:reading": "vite --host --open '/?prototype=reading&variant=A'",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",

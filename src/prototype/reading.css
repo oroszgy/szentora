@@ -1,0 +1,472 @@
+/*
+ * PROTOTYPE — only for `?prototype=reading` (dev builds). Never imported by the
+ * app, never shipped. The colours and the veil rule are the app's; the pane is
+ * the question.
+ */
+
+/*
+ * #12 measured the pane in EB Garamond; a Georgia stand-in on a Linux desktop
+ * renders ~35 characters a line and answers a different question. So the
+ * prototype self-hosts the real face (OFL 1.1, the Google Fonts variable file,
+ * latin + latin-ext so Hungarian ő/ű are covered). Throwaway: the shipped app
+ * will use #16's 31 KB Hungarian subset instead of these 229 KB.
+ */
+@font-face {
+  font-family: "EB Garamond Proto";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/ebgaramond-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "EB Garamond Proto";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/ebgaramond-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "EB Garamond Proto";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/ebgaramond-italic-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "EB Garamond Proto";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/ebgaramond-italic-latin-ext.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+.proto-body {
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.proto-stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* The pane and the clock behind it: [reading][clock], as the real track will be. */
+.proto-track {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  width: 200%;
+  will-change: transform;
+}
+
+.rp,
+.pc {
+  flex: 0 0 50%;
+  height: 100%;
+}
+
+/* ---------- the reading pane ---------- */
+
+.rp {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--bg);
+  text-align: left;
+}
+
+/*
+ * The strip: safe area plus one line. It is the dim surface and the sheet's
+ * second door (#11); it never scrolls, so a drag that starts here costs no text.
+ */
+.rp-head {
+  padding: calc(env(safe-area-inset-top) + 0.95rem) 1rem 0.85rem;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.rp-kicker {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  margin: 0;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.rp-kind {
+  letter-spacing: 0.01em;
+}
+
+.rp-dot {
+  color: var(--quiet);
+}
+
+.rp-ref {
+  color: var(--muted);
+}
+
+/*
+ * B — the Batyu's own running head: rubric red, uppercase, tracking, the
+ * citation pushed right and a hairline under it. #10 chose the muted whisper
+ * instead; the variant exists to see whether the page loses its anchor without it.
+ */
+.rp[data-variant="B"] .rp-head {
+  padding: calc(env(safe-area-inset-top) + 0.9rem) 1rem 0.7rem 3rem;
+  border-bottom: 1px solid #2a2723;
+}
+
+.rp[data-variant="B"] .rp-kicker {
+  justify-content: space-between;
+  gap: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #d4574a;
+}
+
+.rp[data-variant="B"] .rp-dot {
+  display: none;
+}
+
+.rp[data-variant="B"] .rp-ref {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/*
+ * The text: 18 px / 1.6, indent-only paragraphs (#12). The body is the native
+ * scroller and owns the vertical axis over the text (#11).
+ */
+.rp-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 0 1rem calc(env(safe-area-inset-bottom) + var(--proto-bar, 4rem) + 1rem);
+  font-family: "EB Garamond Proto", ui-serif, "New York", Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--ink);
+  -webkit-touch-callout: none;
+  scrollbar-width: none;
+}
+
+.rp-body::-webkit-scrollbar {
+  display: none;
+}
+
+/* C — a narrower measure: 1.5rem insets leave ~45 characters a line. */
+.rp[data-variant="C"] .rp-body {
+  padding-right: 1.5rem;
+  padding-left: 1.5rem;
+}
+
+.rp-p {
+  margin: 0;
+}
+
+.rp-p + .rp-p {
+  text-indent: 1.5em;
+}
+
+.rp-line {
+  margin: 0 0 0.08em;
+}
+
+/* B — the psalm's refrain gets a stanza's breath, the way the printed page does (#12). */
+.rp[data-variant="B"] .rp-line[data-role="stanza"] {
+  margin-top: 0.95em;
+}
+
+.rp[data-variant="B"] .rp-line[data-role="response"] {
+  margin: 0.3em 0 0.95em;
+  padding-left: 0.8em;
+}
+
+.rp[data-variant="B"] .rp-line[data-role="response-first"] {
+  margin: 0 0 0.95em;
+}
+
+/* C — the fold says there is more, until the reader reaches the end. */
+/*
+ * In the app the fold sits at the bottom of the viewport. Here the dev bar owns
+ * that strip, so the fade stops where the bar starts and stays judgeable.
+ */
+.rp-fade {
+  position: absolute;
+  right: 0;
+  bottom: var(--proto-bar, 0px);
+  left: 0;
+  height: 5.5rem;
+  background: linear-gradient(180deg, rgb(8 8 10 / 0%), var(--bg) 78%);
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+/* ---------- the clock behind the pane (a mock: it only makes the exit feel real) ---------- */
+
+.pc {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.7rem;
+  padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
+  background: var(--bg);
+  text-align: center;
+}
+
+.pc-time {
+  margin: 0;
+  font-size: clamp(4rem, 30vw, 11rem);
+  font-weight: 400;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-date {
+  margin: 0;
+  font-size: clamp(0.85rem, 3.4vw, 1.05rem);
+  color: var(--muted);
+}
+
+.pc-refs {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 1.4rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.pc-ref {
+  margin: 0;
+}
+
+/* ---------- the pane's app-owned controls, above the veil (as the feed's are) ---------- */
+
+.proto-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  pointer-events: none;
+}
+
+.rp-back,
+.rp-pill {
+  pointer-events: auto;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rp-back {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 0.5rem);
+  left: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  font-size: 1.2rem;
+}
+
+.rp-pill {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom) + var(--proto-bar, 4rem) + 0.5rem);
+  left: calc(env(safe-area-inset-left) + 1rem);
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.65rem 1.05rem;
+  border: 1px solid rgb(242 236 225 / 22%);
+  border-radius: 999px;
+  background: rgb(8 8 10 / 55%);
+  font-size: 0.95rem;
+  line-height: 1.2;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+/* ---------- the veil and the sheet, exactly the app's layers ---------- */
+
+.proto-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.proto-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  pointer-events: none;
+}
+
+/* ---------- the prototype bar; not part of the design being judged ---------- */
+
+.rp-bar {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom) + 0.75rem);
+  left: 50%;
+  z-index: 150;
+  width: min(24rem, calc(100vw - 1.5rem));
+  padding: 0.55rem 0.6rem 0.6rem;
+  border: 1px solid #34343a;
+  border-radius: 0.9rem;
+  background: rgb(20 20 22 / 96%);
+  box-shadow: 0 0.8rem 2rem rgb(0 0 0 / 45%);
+  color: #e8e3d8;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  font-size: 0.72rem;
+  transform: translateX(-50%);
+}
+
+.rp-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.rp-bar-row + .rp-bar-row {
+  margin-top: 0.4rem;
+}
+
+.rp-bar-arrow {
+  width: 30px;
+  height: 30px;
+  border: 1px solid #3a3a40;
+  border-radius: 0.5rem;
+  background: #1d1d21;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.rp-bar-mid {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+
+.rp-bar-title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.rp-bar-key {
+  color: #f0c34a;
+}
+
+.rp-bar-note {
+  margin: 0.1rem 0 0;
+  font-size: 0.66rem;
+  line-height: 1.3;
+  color: #a49c8e;
+}
+
+.rp-bar-readings .rp-bar-chip {
+  flex: 1 1 0;
+}
+
+.rp-bar-chip {
+  padding: 0.3rem 0.35rem;
+  border: 1px solid #3a3a40;
+  border-radius: 0.45rem;
+  background: #1d1d21;
+  color: #cfc7b8;
+  font: inherit;
+  font-size: 0.68rem;
+  cursor: pointer;
+}
+
+.rp-bar-chip[data-active="true"] {
+  border-color: #f0c34a;
+  background: #26231b;
+  color: #f7edd8;
+}
+
+.rp-bar-dim {
+  color: #a49c8e;
+}
+
+.rp-bar-slider {
+  flex: 1 1 auto;
+  min-width: 3rem;
+  accent-color: #f0c34a;
+}
+
+.rp-bar-readout {
+  min-width: 2.2rem;
+  color: #cfc7b8;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.rp-bar-state {
+  margin: 0.45rem 0 0;
+  padding-top: 0.35rem;
+  border-top: 1px solid #2c2c31;
+  color: #8d867a;
+  font-size: 0.6rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.rp-bar[data-mini="true"] .rp-bar-readings,
+.rp-bar[data-mini="true"] .rp-bar-dimrow,
+.rp-bar[data-mini="true"] .rp-bar-state {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-track {
+    transition: none !important;
+  }
+}
