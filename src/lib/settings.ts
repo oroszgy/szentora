@@ -50,3 +50,15 @@ export function parseSettings(raw: string | null): Settings {
 export function serializeSettings(settings: Settings): string {
   return JSON.stringify({ nightStep: clampNightStep(settings.nightStep) });
 }
+
+/**
+ * The night step as the sheet shows it: Hungarian decimal comma, no padded
+ * trailing zero (0.6 -> "0,6", 0.92 -> "0,92"). Clamped first, so a stray
+ * value cannot print outside the slider's range.
+ */
+export function formatNightStep(value: number): string {
+  return clampNightStep(value)
+    .toFixed(2)
+    .replace(/\.?0+$/, "")
+    .replace(".", ",");
+}
