@@ -103,11 +103,18 @@ describe("horizontal", () => {
     expect(g.up()).toEqual({ type: "swipe", dx: 40, commit: false });
   });
 
-  it("commits a swipe released past 25% of the viewport width", () => {
+  it("commits a leftward swipe released past 25% of the viewport width", () => {
     const g = gesture();
     g.down(300, 300);
     g.move(199, 300);
     expect(g.up()).toEqual({ type: "swipe", dx: -101, commit: true });
+  });
+
+  it("never commits a rightward swipe: there is nothing left of the clock", () => {
+    const g = gesture();
+    g.down(100, 300);
+    g.move(301, 300);
+    expect(g.up()).toEqual({ type: "swipe", dx: 201, commit: false });
   });
 
   it("snaps back short of 25% of the viewport width", () => {

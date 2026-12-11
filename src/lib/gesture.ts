@@ -36,7 +36,7 @@ export const LONG_PRESS_MS = 600;
 /** The longest gap between two taps that still counts as a double tap. */
 export const DOUBLE_TAP_MS = 300;
 
-/** A horizontal drag released past this share of the viewport width commits. */
+/** A leftward drag released past this share of the viewport width commits. */
 export const SWIPE_COMMIT_FRACTION = 0.25;
 
 export type GestureIntent =
@@ -180,8 +180,10 @@ export function up(state: GestureState, now: number): GestureResult {
   }
 
   if (state.phase === "swipe") {
+    // Only a leftward release advances: there is no screen to the right of the
+    // clock. (The feed owns its touches, so there is no swipe back from it.)
     const commit =
-      state.viewportWidth > 0 && Math.abs(state.dx) >= state.viewportWidth * SWIPE_COMMIT_FRACTION;
+      state.viewportWidth > 0 && state.dx <= -state.viewportWidth * SWIPE_COMMIT_FRACTION;
     return {
       state: { ...state, phase: "idle", lastTapUpAt: null },
       intent: { type: "swipe", dx: state.dx, commit },

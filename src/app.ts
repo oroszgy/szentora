@@ -1,15 +1,27 @@
+import { ADORATION_VIDEO_ID, ADORATION_WATCH_URL } from "./config";
+import { adorationEmbedUrl, adorationView } from "./lib/adoration";
 import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
 import { colorToken, normalizeDay, readingsUrl, type Day } from "./lib/readings";
 import * as settings from "./lib/settings";
 import { formatClock, formatHungarianDate, liturgicalDateKey } from "./lib/time";
+import { clampTrackDx } from "./lib/track";
 import { wakeLockHint, type WakeLockStatus } from "./lib/wakelock";
 import { mountSheet } from "./sheet";
 
 const TICK_MS = 5_000;
 
+/** The slide between the two screens; reduced motion drops it in the stylesheet. */
+const TRACK_TRANSITION = "transform 240ms ease";
+
+/** The iframe's Hungarian accessible name (ADR-0005). */
+const ADORATION_FRAME_TITLE = "Élő szentségimádás – EWTN";
+
 const EMPTY_READINGS = "A mai olvasmányok nem érhetők el.";
+
+/** The screen the track is committed to. The feed owns its own touches. */
+type Screen = "clock" | "adoration";
 
 /** localStorage can be absent or throw (private mode); the app works without it. */
 function readStorage(key: string): string | null {
@@ -42,6 +54,13 @@ export function startApp(): void {
   const clockScreen = document.querySelector<HTMLElement>("#clock-screen");
   const dimLayer = document.querySelector<HTMLElement>("#dim-layer");
   const wakeLockHintEl = document.querySelector<HTMLElement>("#wakelock-hint");
+  const track = document.querySelector<HTMLElement>("#track");
+  const feed = document.querySelector<HTMLElement>("#adoration-feed");
+  const offlineBox = document.querySelector<HTMLElement>("#adoration-offline");
+  const watchLink = document.querySelector<HTMLAnchorElement>("#adoration-watch-link");
+  const back = document.querySelector<HTMLButtonElement>("#back-control");
+  const feedClock = document.querySelector<HTMLElement>("#adoration-clock");
+  const feedDate = document.querySelector<HTMLElement>("#adoration-date");
   const sheetHost = document.querySelector<HTMLElement>("#sheet-host");
   const credit = document.querySelector<HTMLElement>(".credit");
   if (
@@ -52,6 +71,13 @@ export function startApp(): void {
     clockScreen === null ||
     dimLayer === null ||
     wakeLockHintEl === null ||
+    track === null ||
+    feed === null ||
+    offlineBox === null ||
+    watchLink === null ||
+    back === null ||
+    feedClock === null ||
+    feedDate === null ||
     sheetHost === null
   ) {
     throw new Error("clock markup missing");
@@ -64,6 +90,8 @@ export function startApp(): void {
   let appSettings = settings.parseSettings(readStorage(settings.SETTINGS_STORAGE_KEY));
   let level = dim.parseLevel(readStorage(dim.DIM_STORAGE_KEY));
   let gestureState = gesture.initialGestureState(window.innerWidth, window.innerHeight);
+  let screen: Screen = "clock";
+  let feedMounted = false;
 
   // The inline script in index.html painted this same remembered level before
   // first paint; painting it again keeps the app's copy and the veil in step.
@@ -73,6 +101,72 @@ export function startApp(): void {
   };
   const rememberLevel = (): void => writeStorage(dim.DIM_STORAGE_KEY, String(level));
   paintLevel(level);
+
+  /**
+   * Put the track `dx` px from the clock. With `animate` false it tracks the
+   * finger with no transition; a commit or a snap-back slides briefly.
+   */
+  const paintTrack = (dx: number, animate: boolean): void => {
+    track.style.transition = animate ? TRACK_TRANSITION : "none";
+    track.style.transform = `translateX(${clampTrackDx(dx, window.innerWidth)}px)`;
+  };
+
+  /** The fallback is the feed's stand-in: never shown on the clock or while mounted. */
+  const paintAdoration = (): void => {
+    offlineBox.hidden = screen !== "adoration" || feedMounted;
+  };
+
+  /**
+   * Mount the embed on the first visit and keep it mounted; returning to the
+   * clock only translates the track, so the stream is not restarted. Offline
+   * there is no iframe at all (ADR-0005).
+   */
+  const mountFeed = (): void => {
+    if (feedMounted || adorationView(navigator.onLine) === "offline") return;
+    const frame = document.createElement("iframe");
+    frame.src = adorationEmbedUrl(ADORATION_VIDEO_ID);
+    frame.title = ADORATION_FRAME_TITLE;
+    frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+    frame.allowFullscreen = true;
+    feed.append(frame);
+    feedMounted = true;
+    paintAdoration();
+  };
+
+  const unmountFeed = (): void => {
+    feed.replaceChildren();
+    feedMounted = false;
+    paintAdoration();
+  };
+
+  /** Keep the screen honest about the network: no network, no iframe. */
+  const syncFeed = (): void => {
+    if (!navigator.onLine) {
+      unmountFeed();
+      return;
+    }
+    if (screen === "adoration") mountFeed();
+  };
+
+  const showAdoration = (): void => {
+    screen = "adoration";
+    paintTrack(-window.innerWidth, true);
+    back.hidden = false;
+    syncFeed();
+    paintAdoration();
+  };
+
+  const showClock = (): void => {
+    screen = "clock";
+    paintTrack(0, true);
+    back.hidden = true;
+    paintAdoration();
+  };
+
+  watchLink.href = ADORATION_WATCH_URL;
+  back.addEventListener("click", showClock);
+  window.addEventListener("online", syncFeed);
+  window.addEventListener("offline", syncFeed);
 
   /**
    * The sheet writes its value through here, so the next double tap and the
@@ -99,6 +193,16 @@ export function startApp(): void {
         paintLevel(intent.level);
         if (persist) rememberLevel();
         break;
+      case "swipe":
+        if (!persist) {
+          paintTrack(intent.dx, false);
+          break;
+        }
+        // Only release decides the screen; the reducer has already applied the
+        // 25% threshold and refused a rightward commit.
+        if (intent.commit) showAdoration();
+        else paintTrack(0, true);
+        break;
       case "doubleTap":
         paintLevel(dim.toggleNight(level, appSettings.nightStep));
         rememberLevel();
@@ -107,7 +211,7 @@ export function startApp(): void {
         sheet.open(appSettings.nightStep);
         break;
       default:
-        // tap and swipe (#8) have no consumer in this ticket.
+        // tap has no consumer.
         break;
     }
   };
@@ -184,20 +288,28 @@ export function startApp(): void {
     if (!event.isPrimary) return;
     stopLongPress();
     apply(gesture.cancel(gestureState));
+    // A cancelled drag leaves the track part-way; settle it on the current screen.
+    paintTrack(screen === "adoration" ? -window.innerWidth : 0, true);
   });
 
-  // The viewport height sets the drag span. Refresh it while no press is live;
-  // the app is portrait-locked, so this only settles the first layout.
+  // The viewport width sets both the drag span and the track's far edge. Refresh
+  // it while no press is live; the app is portrait-locked, so this only settles
+  // the first layout.
   window.addEventListener("resize", () => {
-    if (gestureState.phase === "idle") {
-      gestureState = gesture.initialGestureState(window.innerWidth, window.innerHeight);
-    }
+    if (gestureState.phase !== "idle") return;
+    gestureState = gesture.initialGestureState(window.innerWidth, window.innerHeight);
+    paintTrack(screen === "adoration" ? -window.innerWidth : 0, false);
   });
 
   const paintTime = (): void => {
     const now = new Date();
-    clock.textContent = formatClock(now);
-    date.textContent = formatHungarianDate(now);
+    const time = formatClock(now);
+    const longDate = formatHungarianDate(now);
+    clock.textContent = time;
+    date.textContent = longDate;
+    // The feed's overlay rides the same tick; the section itself stays labelled.
+    feedClock.textContent = time;
+    feedDate.textContent = longDate;
   };
 
   const renderEmpty = (): void => {
