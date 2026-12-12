@@ -13,7 +13,10 @@
  *
  * One press follows one axis and keeps it: once a horizontal drag is
  * recognised it can never dim, and once a vertical drag is recognised it can
- * never swipe (ADR-0001: the axes mean different things).
+ * never swipe (ADR-0001: the axes mean different things). A surface that does
+ * not dim — the reading body, the feed's top band — ignores a vertical drag
+ * and stays pressed, so the page's own scroll can take it and a later
+ * horizontal move can still become a swipe (ADR-0011).
  *
  * Intents, and who consumes them:
  *   dim       the shell paints `level` and persists it on release
@@ -71,6 +74,8 @@ export type GestureState = {
    * reading pane's strip (#11).
    */
   onDate: boolean;
+  /** Whether a vertical drag may dim; the reading body and the feed's band never dim (ADR-0011). */
+  dimAllowed: boolean;
   /** Release time of the last unpaired tap, for double-tap pairing. */
   lastTapUpAt: number | null;
 };
@@ -94,6 +99,7 @@ export function initialGestureState(viewportWidth: number, viewportHeight: numbe
     dx: 0,
     downAt: 0,
     onDate: false,
+    dimAllowed: true,
     lastTapUpAt: null,
   };
 }
@@ -106,6 +112,7 @@ export function down(
   startLevel: number,
   onDate: boolean,
   now: number,
+  dimAllowed = true,
 ): GestureResult {
   const level = clampLevel(startLevel);
   return {
@@ -119,6 +126,7 @@ export function down(
       dx: 0,
       downAt: now,
       onDate,
+      dimAllowed,
     },
     intent: null,
   };
@@ -142,6 +150,7 @@ export function move(state: GestureState, x: number, y: number): GestureResult {
         intent: { type: "swipe", dx, commit: false },
       };
     }
+    if (!state.dimAllowed) return { state, intent: null };
     const level = levelAfterDrag(state.startLevel, dy, state.viewportHeight);
     return {
       state: { ...state, phase: "dim", level },

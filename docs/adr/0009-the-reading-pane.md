@@ -1,6 +1,6 @@
 # 0009 — The reading pane is the text, one drag left of the clock
 
-- **Status:** accepted
+- **Status:** accepted, amended by ADR-0011 (the wings leave by a drag; the pill is gone)
 - **Date:** 2026-12-11
 
 ## Context

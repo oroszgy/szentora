@@ -38,6 +38,15 @@ Nothing on the iPhone has been tested yet. Before v1 is called done:
   ~47-character measure and the paragraph indent.
 - The pane's strip with the safe-area inset in place: a drag dims, a 600 ms press opens the sheet, and
   neither is stolen by the scroller.
+- The reading body's back-swipe: a horizontal drag that starts on the text leaves with the track,
+  while vertical movement still scrolls the page natively — at 0.6 and at 0.92.
+- The video's top band as a gesture surface: a rightward drag reaches the app over the iframe, the
+  playing stream survives the track translating under the finger, and the band's 20 px left inset
+  keeps a Safari tab's own back gesture out of it.
+- The one-time hint: it shows on each wing's chrome until the first successful back-swipe, then never
+  returns, across a relaunch; the strip and the band do not jump when it goes.
+- The pill's removal: the swipe is the only exit and the hint is its only cue; a relaunch returns to
+  the clock, and a VoiceOver user cannot leave a wing (accepted, ADR-0011).
 - The clock's reading lines as tap targets: a tap opens the pane beside the dim drag, and the target is
   big enough at 0.92.
 - The fold fade: it shows where the text continues and goes at the end, including after the font swaps.

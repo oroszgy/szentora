@@ -29,8 +29,8 @@ function gesture() {
   };
   return {
     state: () => state,
-    down: (x: number, y: number, level = 0, onDate = false, now = 1_000) =>
-      step(down(state, x, y, level, onDate, now)),
+    down: (x: number, y: number, level = 0, onDate = false, now = 1_000, dimAllowed = true) =>
+      step(down(state, x, y, level, onDate, now, dimAllowed)),
     move: (x: number, y: number) => step(move(state, x, y)),
     up: (now = 1_100) => step(up(state, now)),
     hold: (now = 1_600) => step(hold(state, now)),
@@ -127,6 +127,30 @@ describe("horizontal", () => {
     right.down(100, 300);
     right.move(199, 300);
     expect(right.up()).toEqual({ type: "swipe", dx: 99, commit: false });
+  });
+});
+
+describe("a surface that does not dim", () => {
+  it("ignores a vertical drag, so the page's own scroll can take it", () => {
+    const g = gesture();
+    g.down(100, 300, 0, false, 1_000, false);
+    expect(g.move(100, 340)).toBeNull();
+    expect(g.state().phase).toBe("pressed");
+    expect(g.up()).toEqual({ type: "tap" });
+  });
+
+  it("still swipes horizontally", () => {
+    const g = gesture();
+    g.down(300, 300, 0, false, 1_000, false);
+    expect(g.move(260, 304)).toEqual({ type: "swipe", dx: -40, commit: false });
+    expect(g.up()).toEqual({ type: "swipe", dx: -40, commit: false });
+  });
+
+  it("stays pressed after a vertical drag and can still lock to a horizontal one", () => {
+    const g = gesture();
+    g.down(300, 300, 0, false, 1_000, false);
+    expect(g.move(300, 340)).toBeNull();
+    expect(g.move(200, 340)).toEqual({ type: "swipe", dx: -100, commit: false });
   });
 });
 

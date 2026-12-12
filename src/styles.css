@@ -44,8 +44,7 @@
   /*
    * The app's stacking ladder. Extend it by naming a new layer here, never by
    * guessing a z-index next to an existing one:
-   *   screens (base) -> dim layer -> app-owned controls (sheet host, back control,
-   *   watch link)
+   *   screens (base) -> dim layer -> app-owned controls (sheet host, watch link)
    */
   --z-screens: 0;
   --z-dim: 100;
@@ -132,12 +131,24 @@ body {
 /*
  * The strip: the safe-area inset plus the one-line header. It is the pane's
  * gesture surface — the clock's dim maths and 600 ms press live here (#11) —
- * so a drag that starts here costs no text and never scrolls.
+ * and a horizontal drag goes back to the clock (ADR-0011), so a drag that
+ * starts here costs no text and never scrolls.
  */
 .reading-strip {
   padding: calc(env(safe-area-inset-top) + 0.95rem) 1.5rem 0.85rem;
   touch-action: none;
   -webkit-touch-callout: none;
+}
+
+/*
+ * The one-time back-swipe hint (ADR-0011): the only visible cue on a wing
+ * until the first back-swipe. It sits under the header, in the strip's voice.
+ */
+.reading-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--quiet);
 }
 
 /* The header speaks in the clock's voice: lowercase, one line, muted (#10). */
@@ -178,7 +189,8 @@ body {
  * narrow end of the 45–54 character measure #12 took at this face — set
  * indent-only, with nothing centred, boxed or ruled (#13). It is a native
  * vertical scroller, so vertical movement here is the page's, never light
- * (#11); the bottom padding keeps the last line above the floating pill.
+ * (#11); a horizontal drag goes back to the clock (ADR-0011). The bottom
+ * padding keeps the last line clear of the home indicator.
  */
 .reading-body {
   overflow-y: auto;
@@ -297,8 +309,9 @@ body {
 
 /*
  * The clock in the top letterbox band, on a soft scrim above the iframe and
- * below the dim layer. It never takes touches, so YouTube's chrome and controls
- * keep working underneath (ADR-0005).
+ * below the dim layer. The clock and the hint are inert; the band's own drag
+ * surface above them takes the rightward back-swipe (ADR-0011), while the
+ * picture below keeps YouTube's chrome and controls (ADR-0005).
  */
 .adoration-overlay {
   position: absolute;
@@ -310,6 +323,26 @@ body {
   background: linear-gradient(180deg, rgb(0 0 0 / 62%), rgb(0 0 0 / 28%) 65%, rgb(0 0 0 / 0%));
   pointer-events: none;
   text-align: center;
+}
+
+/*
+ * The band's drag surface (ADR-0011): the top band minus the leftmost 20px,
+ * which belongs to Safari's own back gesture in a tab. It is transparent and
+ * sits over the clock and the hint; only the picture below is YouTube's.
+ */
+#adoration-swipe {
+  position: absolute;
+  inset: 0 0 0 20px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+/* The one-time back-swipe hint, under the date, in the overlay's quieter voice. */
+.adoration-hint {
+  margin: 0.15rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: rgb(242 236 225 / 55%);
 }
 
 #adoration-clock {
@@ -350,13 +383,11 @@ body {
 }
 
 /*
- * The app-owned controls over the feed and the reading pane: the way back
- * bottom left, the link out bottom right (ADR-0005, #15, story 47). Both are
- * part of the app-owned controls layer, above the dim layer, because a control
- * you cannot find at 0.92 is not a control. The same back pill serves both
- * wings.
+ * The one app-owned control over the feed: the link out, bottom right
+ * (ADR-0005, story 47). It sits above the dim layer, because a control you
+ * cannot find at 0.92 is not a control. The wings' way back is a drag, not a
+ * button (ADR-0011).
  */
-#back-control,
 #adoration-watch-link {
   position: fixed;
   bottom: calc(env(safe-area-inset-bottom) + 1rem);
@@ -380,15 +411,10 @@ body {
   backdrop-filter: blur(6px);
 }
 
-#back-control {
-  left: calc(env(safe-area-inset-left) + 1rem);
-}
-
 #adoration-watch-link {
   right: calc(env(safe-area-inset-right) + 1rem);
 }
 
-#back-control:focus-visible,
 #adoration-watch-link:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;

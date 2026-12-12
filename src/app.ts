@@ -3,6 +3,7 @@ import { adorationEmbedUrl, adorationView } from "./lib/adoration";
 import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
+import { HINT_SEEN_VALUE, HINT_STORAGE_KEY, parseHintSeen } from "./lib/hint";
 import { isStaleDay, type HeldReading } from "./lib/pane";
 import {
   breakStyle,
@@ -23,7 +24,7 @@ import {
 import { readingBlocks, type InlineNode } from "./lib/sanitize";
 import * as settings from "./lib/settings";
 import { formatClock, formatHungarianDate, formatShortDay, liturgicalDateKey } from "./lib/time";
-import { clampTrackDx } from "./lib/track";
+import { clampTrackDx, commitScreen, dragTrackDx, type TrackScreen } from "./lib/track";
 import { mountSheet } from "./sheet";
 
 const TICK_MS = 5_000;
@@ -38,10 +39,11 @@ const TRACK_TRANSITION = "transform 240ms ease";
 const ADORATION_FRAME_TITLE = "Élő szentségimádás – EWTN";
 
 /**
- * The screen the track is committed to. The feed owns every touch inside it; the
- * pane owns its text's vertical scroll, while its strip is an app gesture surface.
+ * The screen the track is committed to. The feed's picture owns its own
+ * touches; the pane's body owns its vertical scroll, while the strip and the
+ * feed's top band are app gesture surfaces.
  */
-type Screen = "clock" | "adoration" | "reading";
+type Screen = TrackScreen;
 
 /** localStorage can be absent or throw (private mode); the app works without it. */
 function readStorage(key: string): string | null {
@@ -81,10 +83,12 @@ export function startApp(): void {
   const readingStale = document.querySelector<HTMLElement>("#reading-stale");
   const readingBody = document.querySelector<HTMLElement>("#reading-body");
   const readingFade = document.querySelector<HTMLElement>("#reading-fade");
+  const readingHint = document.querySelector<HTMLElement>("#reading-hint");
   const feed = document.querySelector<HTMLElement>("#adoration-feed");
   const offlineBox = document.querySelector<HTMLElement>("#adoration-offline");
   const watchLink = document.querySelector<HTMLAnchorElement>("#adoration-watch-link");
-  const back = document.querySelector<HTMLButtonElement>("#back-control");
+  const adorationSwipe = document.querySelector<HTMLElement>("#adoration-swipe");
+  const adorationHint = document.querySelector<HTMLElement>("#adoration-hint");
   const feedClock = document.querySelector<HTMLElement>("#adoration-clock");
   const feedDate = document.querySelector<HTMLElement>("#adoration-date");
   const sheetHost = document.querySelector<HTMLElement>("#sheet-host");
@@ -102,10 +106,12 @@ export function startApp(): void {
     readingStale === null ||
     readingBody === null ||
     readingFade === null ||
+    readingHint === null ||
     feed === null ||
     offlineBox === null ||
     watchLink === null ||
-    back === null ||
+    adorationSwipe === null ||
+    adorationHint === null ||
     feedClock === null ||
     feedDate === null ||
     sheetHost === null
@@ -115,6 +121,7 @@ export function startApp(): void {
 
   let appSettings = settings.parseSettings(readStorage(settings.SETTINGS_STORAGE_KEY));
   let level = dim.parseLevel(readStorage(dim.DIM_STORAGE_KEY));
+  let hintSeen = parseHintSeen(readStorage(HINT_STORAGE_KEY));
   let gestureState = gesture.initialGestureState(window.innerWidth, window.innerHeight);
   let screen: Screen = "clock";
   let feedMounted = false;
@@ -126,8 +133,8 @@ export function startApp(): void {
    */
   let heldReading: HeldReading | null = null;
 
-  /** Which surface owns the current press: the clock's page or the pane's strip. */
-  type GestureSurface = "clock" | "strip";
+  /** Which surface owns the press: the clock, the pane's strip or body, the feed's top band. */
+  type GestureSurface = "clock" | "strip" | "body" | "band";
   let gestureSurface: GestureSurface = "clock";
 
   /** The line the current press started on, resolved to a reading on tap (#15). */
@@ -144,6 +151,23 @@ export function startApp(): void {
   };
   const rememberLevel = (): void => writeStorage(dim.DIM_STORAGE_KEY, String(level));
   paintLevel(level);
+
+  /**
+   * The one-time back-swipe hint on both wings (ADR-0011). One flag serves
+   * both: whichever wing is left by a drag teaches that the clock is a drag
+   * away, and neither hint returns.
+   */
+  const paintHints = (): void => {
+    readingHint.hidden = hintSeen;
+    adorationHint.hidden = hintSeen;
+  };
+  const markHintSeen = (): void => {
+    if (hintSeen) return;
+    hintSeen = true;
+    writeStorage(HINT_STORAGE_KEY, HINT_SEEN_VALUE);
+    paintHints();
+  };
+  paintHints();
 
   /**
    * Put the track `dx` px from the clock: negative reveals the feed, positive
@@ -279,7 +303,6 @@ export function startApp(): void {
     paintReading();
     screen = "reading";
     paintTrack(restingTrackDx(), true);
-    back.hidden = false;
     watchLink.hidden = true;
     paintAdoration();
   };
@@ -334,7 +357,6 @@ export function startApp(): void {
   const showAdoration = (): void => {
     screen = "adoration";
     paintTrack(restingTrackDx(), true);
-    back.hidden = false;
     watchLink.hidden = false;
     syncFeed();
     paintAdoration();
@@ -345,13 +367,11 @@ export function startApp(): void {
     heldReading = null;
     paintReading();
     paintTrack(restingTrackDx(), true);
-    back.hidden = true;
     watchLink.hidden = true;
     paintAdoration();
   };
 
   watchLink.href = ADORATION_WATCH_URL;
-  back.addEventListener("click", showClock);
   window.addEventListener("online", syncFeed);
   window.addEventListener("offline", syncFeed);
 
@@ -380,20 +400,27 @@ export function startApp(): void {
         paintLevel(intent.level);
         if (persist) rememberLevel();
         break;
-      case "swipe":
-        // The pane's strip has no drag-exit: the pill is the only way back,
-        // exactly as the feed's back control is. Its horizontal drag is inert.
-        if (gestureSurface !== "clock") break;
+      case "swipe": {
+        // Every screen follows a drag toward its neighbour; the release decides
+        // (ADR-0011). A wing's drag stops at the clock, so one gesture moves one
+        // screen, and the reducer has already applied the 25% threshold.
         if (!persist) {
-          paintTrack(intent.dx, false);
+          paintTrack(dragTrackDx(screen, intent.dx, window.innerWidth), false);
           break;
         }
-        // Only release decides the screen; the reducer has already applied the
-        // 25% threshold. Leftward is the feed, rightward the reading pane.
-        if (!intent.commit) paintTrack(0, true);
-        else if (intent.dx < 0) showAdoration();
-        else showReadingFromDrag();
+        const next = commitScreen(screen, intent.dx, window.innerWidth, intent.commit);
+        if (next === null) {
+          paintTrack(restingTrackDx(), true);
+        } else if (next === "reading") {
+          showReadingFromDrag();
+        } else if (next === "adoration") {
+          showAdoration();
+        } else {
+          markHintSeen();
+          showClock();
+        }
         break;
+      }
       case "doubleTap":
         // The night toggle stays the clock's; the pane's dim is the strip drag (#11).
         if (gestureSurface !== "clock") break;
@@ -448,10 +475,10 @@ export function startApp(): void {
   };
 
   /**
-   * One press starts on one surface: the clock's page, or the pane's strip.
-   * The clock dims, swipes and long-presses on the date; the strip keeps the
-   * same dim and press but has no horizontal exit (#11, #15). The text body is
-   * not a surface at all: its vertical axis is the browser's.
+   * One press starts on one surface: the clock's page, the pane's strip or
+   * body, or the feed's top band. The clock and the strip dim; the strip also
+   * keeps the long press. The body and the band never dim and have no long
+   * press, and the body's vertical axis stays the browser's (ADR-0011).
    */
   const beginPress = (event: PointerEvent, surface: GestureSurface, element: HTMLElement): void => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -466,10 +493,19 @@ export function startApp(): void {
       // Without capture the drag still works inside the surface's bounds.
     }
     gestureSurface = surface;
-    const onDate = surface === "clock" ? isOnDate(event) : true;
+    const onDate = surface === "clock" ? isOnDate(event) : surface === "strip";
+    const dimAllowed = surface === "clock" || surface === "strip";
     pressedReading = surface === "clock" ? readingFromTarget(event) : null;
     apply(
-      gesture.down(gestureState, event.clientX, event.clientY, level, onDate, performance.now()),
+      gesture.down(
+        gestureState,
+        event.clientX,
+        event.clientY,
+        level,
+        onDate,
+        performance.now(),
+        dimAllowed,
+      ),
     );
     if (!onDate) return;
     longPressTimer = window.setTimeout(() => {
@@ -522,6 +558,18 @@ export function startApp(): void {
   readingStrip.addEventListener("pointermove", movePress);
   readingStrip.addEventListener("pointerup", endPress);
   readingStrip.addEventListener("pointercancel", cancelPress);
+
+  readingBody.addEventListener("pointerdown", (event) => beginPress(event, "body", readingBody));
+  readingBody.addEventListener("pointermove", movePress);
+  readingBody.addEventListener("pointerup", endPress);
+  readingBody.addEventListener("pointercancel", cancelPress);
+
+  adorationSwipe.addEventListener("pointerdown", (event) =>
+    beginPress(event, "band", adorationSwipe),
+  );
+  adorationSwipe.addEventListener("pointermove", movePress);
+  adorationSwipe.addEventListener("pointerup", endPress);
+  adorationSwipe.addEventListener("pointercancel", cancelPress);
 
   // The viewport width sets both the drag span and the track's far edge. Refresh
   // it while no press is live; the app is portrait-locked, so this only settles

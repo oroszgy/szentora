@@ -2,6 +2,12 @@
 
 The vocabulary of Szentóra, as the data, the app and the ADRs use it.
 
+**Clock** — the middle screen and the app's entry point: the time, the day's date and penance, and one
+Mass's **references**.
+
+**Wing** — one of the two screens beside the **Clock**: the **Reading pane** on one side, the adoration
+screen on the other.
+
 **Day** — the liturgical day the clock shows: the celebrations of one Europe/Budapest date, the one
 Mass whose readings are shown, and the day's penance level.
 
@@ -18,8 +24,8 @@ consecration day. It is not part of the universal calendar, so the clock never c
 alleluja or evangélium, with its reference and its upstream text. A part without a reference is not a
 reading. One reading can carry more than one text when two parts share its kind and citation.
 
-**Reading pane** — the screen that shows one reading's full text, the clock's left wing. It opens from
-a line on the clock and is left through `← óra`.
+**Reading pane** — the screen that shows one reading's full text, the **Clock**'s left **Wing**. It
+opens from a line on the clock and is left by a drag back toward the **Clock**.
 
 **Held reading** — the day key and the reading the pane captured when it opened. The pane keeps it for
 as long as it is open, and it belongs to that day even after the clock has moved on.

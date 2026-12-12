@@ -7,24 +7,26 @@ feed.
 
 _Szentóra — szentóra, the holy hour of adoration._
 
-**Status: v1.** The clock, the readings and their text, the reading pane, dim, the night-step sheet,
-the adoration feed and the wake lock are built. What remains is the iPhone verification still owed in
-[`docs/open-questions.md`](docs/open-questions.md) §5.
+**Status: v1.** The clock, the readings and their text, the reading pane, the back-swipe, dim, the
+night-step sheet, the adoration feed and the wake lock are built. What remains is the iPhone
+verification still owed in [`docs/open-questions.md`](docs/open-questions.md) §5.
 
 ## What it does
 
-| Screen                 | Content                                                                            |
-| ---------------------- | ---------------------------------------------------------------------------------- |
-| Reading (tap a line)   | One reading's full text, as the Batyu sets it, with its kind and citation          |
-| Clock (opens here)     | `HH:MM`, the long Hungarian date, one Mass's references, a penitential day's level |
-| Adoration (swipe left) | The EWTN live adoration embed, full screen, with the time laid over its top band   |
+| Screen                                        | Content                                                                            |
+| --------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Reading (tap a line; swipe left to return)    | One reading's full text, as the Batyu sets it, with its kind and citation          |
+| Clock (opens here)                            | `HH:MM`, the long Hungarian date, one Mass's references, a penitential day's level |
+| Adoration (swipe left; swipe right to return) | The EWTN live adoration embed, full screen, with the time laid over its top band   |
 
 Pull down to dim, pull up to brighten, double tap for the night step, swipe left for the feed, swipe
-right — or tap a reference line — for the reading; the app asks the screen to stay awake. Settings are
-one long press away: hold the date and the night step is a slider (0.2–0.92, 0.6 by default) with its
-current value, a `kész` button and the credit. `← óra` comes back from the reading and from the feed,
-and `Megnyitás a YouTube-on` is there in both of the feed's states — a live stream and a dead one —
-because a stream that ends cannot be detected from outside the iframe.
+right — or tap a reference line — for the reading. Each wing goes back to the clock with a drag toward
+it: leftward from the reading, rightward from the feed. A one-time hint on each wing says the direction
+until the first back-swipe; `← óra` is gone. The app asks the screen to stay awake. Settings are one
+long press away: hold the date and the night step is a slider (0.2–0.92, 0.6 by default) with its
+current value, a `kész` button and the credit. `Megnyitás a YouTube-on` is there in both of the feed's
+states — a live stream and a dead one — because a stream that ends cannot be detected from outside the
+iframe.
 
 The clock never blanks: a failed fetch keeps the last known day and retries within the hour, at
 Budapest midnight and when the app returns. Offline it opens with the last day it had, text included;
@@ -57,6 +59,9 @@ reading opened before midnight keeps the day it came from and names it with that
 - **Wake lock needs iOS 18.4+** inside a home-screen web app. Older iOS just lets the screen sleep.
 - **The feed is a YouTube iframe, not our player.** A dead stream is handled with a link out; the app
   cannot pause or replace it from outside.
+- **The wings leave by a swipe only.** There is no button on the reading or the feed: the one-time
+  hint is the only cue, and after it is learned there is no visible control. A VoiceOver or Switch
+  Control user cannot leave a wing; closing and reopening the app returns to the clock.
 
 ## Data
 

@@ -1,6 +1,7 @@
 # 0005 — The adoration screen is the feed, full screen, with the time laid over it
 
-- **Status:** accepted
+- **Status:** accepted, amended by ADR-0011 (the top band is a gesture surface; the wings leave by a
+  drag)
 - **Date:** 2026-12-10
 - **Decided by:** prototype `prototype/adoration-layout`, variant D (full bleed)
 

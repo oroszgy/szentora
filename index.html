@@ -29,8 +29,8 @@
           #15: the reading pane's host and chrome only. The fixed top strip is
           the pane's gesture surface — the clock's dim drag and long press live
           here (#11) — and the scroller under it is the reading's, native and
-          filled from the held text (#16). Its way out is the same floating
-          pill as the feed's, above the veil.
+          filled from the held text (#16). Both take the leftward drag back to
+          the clock; there is no pill (ADR-0011).
         -->
         <section id="reading-screen" aria-label="Olvasmány">
           <header id="reading-strip" class="reading-strip">
@@ -40,6 +40,8 @@
               <!-- The held day's own date, when it is not the Budapest date (#14). -->
               <span id="reading-stale" class="reading-stale"></span>
             </p>
+            <!-- ADR-0011: the one-time back-swipe hint, under the header. -->
+            <p id="reading-hint" class="reading-hint">húzd balra az órához</p>
           </header>
           <div id="reading-body" class="reading-body"></div>
           <!-- The fold fade: the page continues below, until it does not (#13). -->
@@ -65,15 +67,24 @@
           ADR-0005: the track's right-hand screen is the EWTN feed, full bleed.
           The shell mounts the iframe on the first visit and keeps it mounted, so
           coming back from the clock is instant. Offline there is no iframe at
-          all: a quiet line and a link out replace it.
+          all: a quiet line and a link out replace it. ADR-0011: the top band
+          carries the rightward drag back to the clock.
         -->
         <section id="adoration-screen" aria-label="Élő szentségimádás">
           <div id="adoration-feed"></div>
 
-          <!-- The clock in the top letterbox band, inert to touches (ADR-0005). -->
+          <!--
+            The clock in the top letterbox band (ADR-0005). The band is the
+            app's gesture surface: a rightward drag goes back to the clock,
+            while the picture below keeps YouTube's own touches (ADR-0011).
+          -->
           <div class="adoration-overlay" aria-hidden="true">
             <span id="adoration-clock">--:--</span>
             <span id="adoration-date"></span>
+            <!-- ADR-0011: the one-time back-swipe hint. -->
+            <p id="adoration-hint" class="adoration-hint">húzd jobbra az órához</p>
+            <!-- The band's drag surface, clear of the leftmost 20px Safari owns in a tab. -->
+            <div id="adoration-swipe"></div>
           </div>
 
           <!--
@@ -91,12 +102,10 @@
       <div id="dim-layer" aria-hidden="true"></div>
 
       <!--
-        ADR-0005, #15: the app-owned controls over the feed and the reading
-        pane — the way back bottom left, the link out bottom right — above the
-        dim layer so they stay findable at any dim level. The wings own every
-        other touch, and the same `← óra` pill serves both.
+        ADR-0011: the wings leave by a drag toward the clock; there is no back
+        button. The one app-owned control left over them is the link out, above
+        the dim layer so it stays findable at any dim level.
       -->
-      <button id="back-control" type="button" aria-label="Vissza az órához" hidden>← óra</button>
       <a id="adoration-watch-link" target="_blank" rel="noopener noreferrer" hidden
         >Megnyitás a YouTube-on</a
       >
