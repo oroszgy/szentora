@@ -74,6 +74,7 @@ src/lib/sanitize.ts    upstream's inline HTML as a whitelisted node tree
 src/lib/dim.ts         dim levels, the drag mapping, the night toggle
 src/lib/gesture.ts     the pointer reducer: dim, swipe, long press, taps
 src/lib/settings.ts    the persisted night step
+src/lib/wake-lock.ts   the Screen Wake Lock keeper and iOS's gesture rule
 src/lib/adoration.ts   the feed URL and the online/offline decision
 src/lib/track.ts       the two edges of the horizontal track
 src/fonts/             the EB Garamond subset, roman 400 and italic 400
