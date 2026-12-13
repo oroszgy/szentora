@@ -1,8 +1,8 @@
 # 0001 — The clock and the adoration feed are two screens of one app
 
 - **Status:** accepted, amended by ADR-0009 (screen model: three panes, the clock in the middle) and
-  ADR-0011 (the wings leave by a drag; the pill is gone); provisional (the app always opens on the
-  clock)
+  ADR-0011 (the wings leave by a drag; the pill is gone) and ADR-0013 (the adoration screen on the
+  clock's left, the reading run on its right); provisional (the app always opens on the clock)
 - **Date:** 2026-12-10
 
 ## Context

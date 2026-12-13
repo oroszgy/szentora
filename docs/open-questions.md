@@ -13,10 +13,10 @@ the adoration, given the Mass feed would also open silent?
 ## 3. Launch state
 
 Decided: the app opens on the clock, and a foreground return into a new day lands there too; it
-remembers the dim level and the night step, not the screen. **Question:** may the reading pane ever be
-the launch state, and once the pane has been left, should the app remember it — the reading it was on,
-or only the day — across a relaunch or a return later the same day? Closing the pane on every switch
-is a gesture against the reader; remembering it is state the app does not keep.
+remembers the dim level and the night step, not the screen. **Question:** may a reading run ever be the
+launch state, and once the run has been left, should the app remember it — the screen it was on, or
+only the day — across a relaunch or a return later the same day? Closing the run on every switch is a
+gesture against the reader; remembering it is state the app does not keep.
 
 ## 4. Name
 
@@ -36,41 +36,46 @@ Nothing on the iPhone has been tested yet. Before v1 is called done:
 - The default night step of 0.6 in a dark room, and the 0.92 ceiling against it.
 - The reading at 18 px on a real screen: the Garamond subset, the swap from the serif fallback, the
   ~47-character measure and the paragraph indent.
-- The pane's strip with the safe-area inset in place: a drag dims, a 600 ms press opens the sheet, and
-  neither is stolen by the scroller.
-- The reading body's back-swipe: a horizontal drag that starts on the text leaves with the track,
-  while vertical movement still scrolls the page natively — at 0.6 and at 0.92.
+- The page turn (ADR-0013): a leftward flick from the clock opens the gospel, each further leftward
+  flick the next reading, and the last one gives at the olvasmány and springs back; a rightward drag
+  steps one reading back and, from the gospel, comes home.
+- A screen's strip with the safe-area inset in place: a drag dims, a 600 ms press opens the sheet, and
+  neither is stolen by the scroller — on the gospel and on a reading three screens in.
+- The reading body's drag: a horizontal drag that starts on the text steps the run, while vertical
+  movement still scrolls the page natively — at 0.6 and at 0.92.
 - The throw (ADR-0012): a short flick from the clock turns the page, a slow drag under half a screen
   snaps back, a wing needs a quarter, and the threshold does not feel like work in either direction.
 - The give (ADR-0012): pulling a wing past the clock, and the track past its own ends, resists and
-  springs back; the reading pane's text moving with a wrong-way drag reads as a page, not as a bug.
+  springs back; a reading's text moving with a wrong-way drag reads as a page, not as a bug.
 - The settle (ADR-0012): the generated `linear()` spring exists in the installed app's Safari, reads as
   a page arriving rather than a slide, and disappears with Reduce Motion on.
-- The video's top band as a gesture surface: a rightward drag reaches the app over the iframe, the
+- The video's top band as a gesture surface: a leftward drag reaches the app over the iframe, the
   playing stream survives the track translating under the finger, and the band's 20 px left inset
   keeps a Safari tab's own back gesture out of it.
 - The one-time hint: it shows on each wing's chrome until the first successful back-swipe, then never
-  returns, across a relaunch; the strip and the band do not jump when it goes.
+  returns, across a relaunch; on the reading it sits on the gospel screen alone; the strip and the band
+  do not jump when it goes.
 - The pill's removal: the swipe is the only exit and the hint is its only cue; a relaunch returns to
-  the clock, and a VoiceOver user cannot leave a wing (accepted, ADR-0011).
-- The clock's reading lines as tap targets: a tap opens the pane beside the dim drag, and the target is
-  big enough at 0.92.
+  the clock, and a VoiceOver user cannot leave a wing or advance within one (accepted, ADR-0011,
+  ADR-0013).
+- The clock's reading lines as tap targets: a tap opens that reading's screen across however many
+  widths lie between, beside the dim drag, and the target is big enough at 0.92.
 - The fold fade: it shows where the text continues and goes at the end, including after the font swaps.
 - The psalm's superscript tone number (`<sup><small>2</small></sup>`) at 18 px: readable, and not
   opening the line above it.
 
 ## 6. Dynamic Type in the reading
 
-Decided: the pane sets 18 px / 1.6 at a fixed size, and pinch-zoom is off app-wide
+Decided: every reading screen sets 18 px / 1.6 at a fixed size, and pinch-zoom is off app-wide
 (`user-scalable=no`). **Question:** should the reading follow the iOS text size and the larger
 accessibility sizes? At those sizes the measure stops being ~47 characters and the page becomes another
-one; the pane's scroll absorbs the length, but the column itself is the open part.
+one; the screen's scroll absorbs the length, but the column itself is the open part.
 
 ## 7. A reading whose text upstream left empty
 
-Decided: a text with nothing readable in it renders no block, so the pane shows its header and no
+Decided: a text with nothing readable in it renders no block, so the screen shows its header and no
 sentence; the app does not borrow the clock's failure line for it. **Question:** is a header alone an
-answer, or does the pane owe a quiet line of its own — and in whose voice? 2027 carries no such part
+answer, or does the screen owe a quiet line of its own — and in whose voice? 2027 carries no such part
 (every reading with a `ref` has text), so the case is defensive, not observed.
 
 ## 8. The clock's reading list as tap targets
@@ -82,9 +87,9 @@ dim drag and the swipe.
 
 ## 9. The clock's type
 
-Decided: only the reading is set in EB Garamond; the clock, the date, the references and the pane's
-header are the system sans. **Question:** does the clock keep its own voice, or should the app read as
-one page?
+Decided: only the reading is set in EB Garamond; the clock, the date, the references and a reading
+screen's header are the system sans. **Question:** does the clock keep its own voice, or should the app
+read as one page?
 
 ## Resolved
 

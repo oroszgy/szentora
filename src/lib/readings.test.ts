@@ -73,14 +73,14 @@ describe("normalizeDay", () => {
       key: "2026-12-11",
       penance: 0,
       readings: [
-        REF("olvasmány", "Iz 48,17-19"),
-        REF("zsoltár", "Zsolt 1,1-2.3.4 és 6"),
         REF("evangélium", "Mt 11,16-19"),
+        REF("zsoltár", "Zsolt 1,1-2.3.4 és 6"),
+        REF("olvasmány", "Iz 48,17-19"),
       ],
     });
   });
 
-  it("orders the kinds liturgically and drops a part repeated in one celebration", () => {
+  it("puts the gospel first and otherwise reverses the liturgy's order", () => {
     const day = normalizeDay(
       {
         celebration: [
@@ -99,11 +99,12 @@ describe("normalizeDay", () => {
     );
 
     expect(day.readings).toEqual([
-      REF("olvasmány", "Iz 48,17-19"),
-      REF("szentlecke", "ApCsel 13,16-17;22-25"),
-      REF("zsoltár", "Zsolt 1,1-2.3.4 és 6"),
-      REF("alleluja", "Jn 15,15b"),
       REF("evangélium", "Mt 11,16-19"),
+      REF("alleluja", "Jn 15,15b"),
+      REF("zsoltár", "Zsolt 1,1-2.3.4 és 6"),
+      // The two kinds that share the liturgy's first rank reverse with the rest.
+      REF("szentlecke", "ApCsel 13,16-17;22-25"),
+      REF("olvasmány", "Iz 48,17-19"),
     ]);
   });
 
@@ -122,10 +123,10 @@ describe("normalizeDay", () => {
     );
 
     expect(day.readings).toEqual([
-      REF("olvasmány", "Iz 52,7-10"),
-      REF("zsoltár", "Zsolt 97,1.2-3ab.3cd-4.5-6"),
-      REF("evangélium", "Jn 1,1-18"),
       REF("evangélium", "Jn 1,1-5.9-14"),
+      REF("evangélium", "Jn 1,1-18"),
+      REF("zsoltár", "Zsolt 97,1.2-3ab.3cd-4.5-6"),
+      REF("olvasmány", "Iz 52,7-10"),
     ]);
   });
 
@@ -146,12 +147,12 @@ describe("normalizeDay", () => {
     );
 
     expect(day.readings).toEqual([
-      { kind: "olvasmány", ref: "Iz 62,1-5", texts: ["Az olvasmány."] },
       {
         kind: "evangélium",
         ref: "Mt 1,1-25.",
         texts: ["<b>Első</b> szöveg.", "A második szöveg."],
       },
+      { kind: "olvasmány", ref: "Iz 62,1-5", texts: ["Az olvasmány."] },
     ]);
   });
 
@@ -170,8 +171,8 @@ describe("normalizeDay", () => {
     );
 
     expect(day.readings).toEqual([
-      { kind: "olvasmány", ref: "Iz 48,17-19", texts: ["Ugyanaz a szöveg."] },
       REF("evangélium", "Mt 11,16-19"),
+      { kind: "olvasmány", ref: "Iz 48,17-19", texts: ["Ugyanaz a szöveg."] },
     ]);
   });
 
@@ -190,7 +191,7 @@ describe("normalizeDay", () => {
       "2026-12-25",
     );
 
-    expect(day.readings).toEqual([REF("olvasmány", "Iz 52,7-10"), REF("evangélium", "Jn 1,1-18")]);
+    expect(day.readings).toEqual([REF("evangélium", "Jn 1,1-18"), REF("olvasmány", "Iz 52,7-10")]);
   });
 
   it("never picks a celebration that only exists in one diocese", () => {
@@ -581,13 +582,15 @@ describe("stored day", () => {
       key: "2026-12-11",
       penance: 1,
       readings: [
-        { kind: "olvasmány", ref: "Iz 48,17-19", texts: ["<br>Egy <b>szöveg</b>."] },
-        { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6", texts: [] },
         { kind: "evangélium", ref: "Mt 11,16-19", texts: ["Első.", "Második."] },
+        { kind: "zsoltár", ref: "Zsolt 1,1-2.3.4 és 6", texts: [] },
+        { kind: "olvasmány", ref: "Iz 48,17-19", texts: ["<br>Egy <b>szöveg</b>."] },
       ],
     };
 
     expect(parseStoredDay(serializeDay(stored))).toEqual(stored);
+    // The order is the day's, and the shape says which order it is (ADR-0013).
+    expect(JSON.parse(serializeDay(stored))).toMatchObject({ v: 2, readings: stored.readings });
   });
 
   it("ignores a day that was never stored or is empty", () => {
@@ -624,6 +627,11 @@ describe("stored day", () => {
       '{"key":"2026-12-11","penance":0,"readings":[{"kind":"olvasmány","ref":"Iz 1,1","texts":[42]}]}',
       // The v1 shape: a day stored before ADR-0008 is no day at all.
       '{"key":"2026-12-11","color":"lila","groups":[{"title":"x","readings":[]}]}',
+      // A day stored before the reading order was reversed (ADR-0013) is no
+      // day at all: it carries no version, or the one before this shape.
+      '{"key":"2026-12-11","penance":0,"readings":[]}',
+      '{"v":1,"key":"2026-12-11","penance":0,"readings":[]}',
+      '{"v":"2","key":"2026-12-11","penance":0,"readings":[]}',
     ];
 
     for (const raw of foreign) {

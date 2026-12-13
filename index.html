@@ -18,34 +18,47 @@
   <body>
     <main id="app">
       <!--
-        ADR-0001: one horizontal track holds the app's screens. The clock is
-        the entry point and the middle of the track: the reading pane waits one
-        screen to its left in the markup (revealed by dragging the clock
-        rightwards, #15), the adoration screen one screen to its right (revealed
-        by dragging leftwards). The shell translates #track; #app clips it.
+        ADR-0001, ADR-0013: one horizontal track holds the app's screens. The
+        clock is the entry point and the middle of the row: the adoration screen
+        waits one screen to its left (revealed by dragging the clock
+        rightwards), the reading run one screen to its right, the gospel first,
+        then one more screen per earlier reading (revealed by dragging
+        leftwards). The reading screens are generated from the template below;
+        the shell translates #track and #app clips it.
       -->
       <div id="track">
         <!--
-          #15: the reading pane's host and chrome only. The fixed top strip is
-          the pane's gesture surface — the clock's dim drag and long press live
-          here (#11) — and the scroller under it is the reading's, native and
-          filled from the held text (#16). Both take the leftward drag back to
-          the clock; there is no pill (ADR-0011).
+          ADR-0005: the track's left-hand screen is the EWTN feed, full bleed.
+          The shell mounts the iframe on the first visit and keeps it mounted, so
+          coming back from the clock is instant. Offline there is no iframe at
+          all: a quiet line and a link out replace it. ADR-0011: the top band
+          carries the leftward drag back to the clock.
         -->
-        <section id="reading-screen" aria-label="Olvasmány">
-          <header id="reading-strip" class="reading-strip">
-            <p class="reading-header">
-              <span id="reading-kind"></span>
-              <span id="reading-ref" class="reading-ref"></span>
-              <!-- The held day's own date, when it is not the Budapest date (#14). -->
-              <span id="reading-stale" class="reading-stale"></span>
-            </p>
-            <!-- ADR-0011: the one-time back-swipe hint, under the header. -->
-            <p id="reading-hint" class="reading-hint">húzd balra az órához</p>
-          </header>
-          <div id="reading-body" class="reading-body"></div>
-          <!-- The fold fade: the page continues below, until it does not (#13). -->
-          <div id="reading-fade" class="reading-fade" aria-hidden="true"></div>
+        <section id="adoration-screen" aria-label="Élő szentségimádás">
+          <div id="adoration-feed"></div>
+
+          <!--
+            The clock in the top letterbox band (ADR-0005). The band is the
+            app's gesture surface: a leftward drag goes back to the clock, while
+            the picture below keeps YouTube's own touches (ADR-0011).
+          -->
+          <div class="adoration-overlay" aria-hidden="true">
+            <span id="adoration-clock">--:--</span>
+            <span id="adoration-date"></span>
+            <!-- ADR-0011: the one-time back-swipe hint. -->
+            <p id="adoration-hint" class="adoration-hint">húzd balra az órához</p>
+            <!-- The band's drag surface, clear of the leftmost 20px Safari owns in a tab. -->
+            <div id="adoration-swipe"></div>
+          </div>
+
+          <!--
+            Shown while the feed is offline. The link out is not here: it stays
+            on the screen in both states, so a stream that merely ended still has
+            a remedy (ADR-0005, story 47).
+          -->
+          <div id="adoration-offline" hidden>
+            <p>Nincs hálózat — az élő szentségimádás most nem érhető el.</p>
+          </div>
         </section>
 
         <section id="clock-screen" aria-label="Óra">
@@ -68,41 +81,33 @@
           -->
           <p id="wake-hint" class="wake-hint" hidden>koppints ide, hogy ébren maradjon a kijelző</p>
         </section>
-
-        <!--
-          ADR-0005: the track's right-hand screen is the EWTN feed, full bleed.
-          The shell mounts the iframe on the first visit and keeps it mounted, so
-          coming back from the clock is instant. Offline there is no iframe at
-          all: a quiet line and a link out replace it. ADR-0011: the top band
-          carries the rightward drag back to the clock.
-        -->
-        <section id="adoration-screen" aria-label="Élő szentségimádás">
-          <div id="adoration-feed"></div>
-
-          <!--
-            The clock in the top letterbox band (ADR-0005). The band is the
-            app's gesture surface: a rightward drag goes back to the clock,
-            while the picture below keeps YouTube's own touches (ADR-0011).
-          -->
-          <div class="adoration-overlay" aria-hidden="true">
-            <span id="adoration-clock">--:--</span>
-            <span id="adoration-date"></span>
-            <!-- ADR-0011: the one-time back-swipe hint. -->
-            <p id="adoration-hint" class="adoration-hint">húzd jobbra az órához</p>
-            <!-- The band's drag surface, clear of the leftmost 20px Safari owns in a tab. -->
-            <div id="adoration-swipe"></div>
-          </div>
-
-          <!--
-            Shown while the feed is offline. The link out is not here: it stays
-            on the screen in both states, so a stream that merely ended still has
-            a remedy (ADR-0005, story 47).
-          -->
-          <div id="adoration-offline" hidden>
-            <p>Nincs hálózat — az élő szentségimádás most nem érhető el.</p>
-          </div>
-        </section>
       </div>
+
+      <!--
+        ADR-0013: one screen per reading, generated into the track by the shell
+        as the day is painted — the gospel first, then the earlier readings
+        outward. Each is the pane ADR-0009 described: a fixed strip that dims and
+        holds the night step, and a native scroller that is the text. A drag
+        steps one screen (ADR-0011, ADR-0012). The hint is shown on the gospel
+        screen alone, where "right" means the clock in one gesture.
+      -->
+      <template id="reading-screen-template">
+        <section class="reading-screen">
+          <header class="reading-strip">
+            <p class="reading-header">
+              <span class="reading-kind"></span>
+              <span class="reading-ref"></span>
+              <!-- The held day's own date, when it is not the Budapest date (#14). -->
+              <span class="reading-stale"></span>
+            </p>
+            <!-- ADR-0011: the one-time back-swipe hint, under the header. -->
+            <p class="reading-hint" hidden>húzd jobbra az órához</p>
+          </header>
+          <div class="reading-body"></div>
+          <!-- The fold fade: the page continues below, until it does not (#13). -->
+          <div class="reading-fade" aria-hidden="true"></div>
+        </section>
+      </template>
 
       <!-- ADR-0003: a full-viewport black veil above every screen; opacity is the dim level. -->
       <div id="dim-layer" aria-hidden="true"></div>

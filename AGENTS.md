@@ -4,7 +4,7 @@ A static, installable web app: a fullscreen prayer clock with the daily Catholic
 references on the clock, the full text one tap away — and one swipe from the EWTN live adoration feed.
 Hungarian UI, iPhone-first, GitHub Pages.
 
-**v1 is built.** The clock paints the time, the Budapest day's readings, the reading pane with their
+**v1 is built.** The clock paints the time, the Budapest day's readings, the reading run with their
 text, dim, the night-step sheet, the adoration feed and the wake lock. The decisions live in
 `docs/adr/`; the few still open are in `docs/open-questions.md` — check before hardening one of them
 into "the way it is".
@@ -30,9 +30,12 @@ into "the way it is".
   (Hungarian colour word) and `parts[]`.
 - Only `parts[]` whose `short_title` is `olvasmány | szentlecke | zsoltár | alleluja | evangélium`
   **and** which carry a `ref` are readings for the clock; each such part also carries `text`, the
-  scripture body as HTML in a JSON string (`b`, `i`, `u`, `small`, `sup`, `br`), which the pane renders
-  through the whitelist in `src/lib/sanitize.ts`. `kezdőének`, `könyörgés`, `prefáció` etc. are
+  scripture body as HTML in a JSON string (`b`, `i`, `u`, `small`, `sup`, `br`), which a reading screen
+  renders through the whitelist in `src/lib/sanitize.ts`. `kezdőének`, `könyörgés`, `prefáció` etc. are
   not. `ref` is sometimes missing; the same part can appear twice in one celebration.
+- Upstream publishes the readings in the liturgy's order; the app keeps the reverse, **the gospel
+  first**, in the normalised day as well as on screen (ADR-0013). A day's two olvasmány/szentlecke
+  readings reverse with the rest.
 - A day can hold several celebrations; sometimes their readings are identical, sometimes not
   (Christmas, the Holy Family). The clock shows one: the last celebration without `typeLocal`
   (ADR-0008).
@@ -64,23 +67,23 @@ npm run build     # production build into dist/; BASE_PATH=/<repo>/ for project 
 
 ```
 src/main.ts            registers the service worker, starts the app
-src/app.ts             the DOM shell: three screens, dim, gestures, fetch policy, wake lock
+src/app.ts             the DOM shell: the clock, the reading run, dim, gestures, fetch policy, wake lock
 src/config.ts          the video id and the readings base URL
 src/sheet.ts           the night-step sheet: slider, current value, kész
 src/lib/time.ts        clock, Hungarian date and the day's short date
-src/lib/readings.ts    upstream shape, fetch policy and the stored day (with each reading's texts)
-src/lib/pane.ts        the held reading and the stale-day predicate
+src/lib/readings.ts    upstream shape, the app's order, fetch policy and the stored day (with texts)
+src/lib/pane.ts        the held run and the stale-day predicate
 src/lib/sanitize.ts    upstream's inline HTML as a whitelisted node tree
 src/lib/dim.ts         dim levels, the drag mapping, the night toggle
 src/lib/gesture.ts     the pointer reducer: dim, swipe, long press, taps
 src/lib/settings.ts    the persisted night step
 src/lib/wake-lock.ts   the Screen Wake Lock keeper and iOS's gesture rule
 src/lib/adoration.ts   the feed URL and the online/offline decision
-src/lib/track.ts       the two edges of the horizontal track, its give and its throw
+src/lib/track.ts       the row's stops, its give and its throw
 src/lib/spring.ts      the settle, sampled from a damped spring into a CSS easing
 src/fonts/             the EB Garamond subset, roman 400 and italic 400
 public/fonts/OFL.txt   the font's licence, shipped and precached
-index.html             all three screens in markup; the two wings wait offscreen
+index.html             the clock and the feed in markup, and the reading screen template
 src/styles.css         the one stylesheet
 ```
 
@@ -91,8 +94,8 @@ way `src/lib/time.ts` was added: test first, then wire it in `src/app.ts`.
 
 - The skills in `.agents/skills/` come from `mattpocock/skills`; `npx skills update` refreshes them.
 - Run `/grill-with-docs` before a non-trivial change: it aligns on the change and records decisions as
-  ADRs (the reading pane's shape in ADR-0009, its day in ADR-0010). Use `/tdd` for anything that belongs
-  in `src/lib/`.
+  ADRs (the reading pane's shape in ADR-0009, its day in ADR-0010, its run in ADR-0013). Use `/tdd` for
+  anything that belongs in `src/lib/`.
 - Deploy is a push to `main`; the workflow runs `npm run check` first, so a red check never ships.
 
 ## Verify on the device, not only in the browser
