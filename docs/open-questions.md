@@ -40,6 +40,12 @@ Nothing on the iPhone has been tested yet. Before v1 is called done:
   neither is stolen by the scroller.
 - The reading body's back-swipe: a horizontal drag that starts on the text leaves with the track,
   while vertical movement still scrolls the page natively — at 0.6 and at 0.92.
+- The throw (ADR-0012): a short flick from the clock turns the page, a slow drag under half a screen
+  snaps back, a wing needs a quarter, and the threshold does not feel like work in either direction.
+- The give (ADR-0012): pulling a wing past the clock, and the track past its own ends, resists and
+  springs back; the reading pane's text moving with a wrong-way drag reads as a page, not as a bug.
+- The settle (ADR-0012): the generated `linear()` spring exists in the installed app's Safari, reads as
+  a page arriving rather than a slide, and disappears with Reduce Motion on.
 - The video's top band as a gesture surface: a rightward drag reaches the app over the iframe, the
   playing stream survives the track translating under the finger, and the band's 20 px left inset
   keeps a Safari tab's own back gesture out of it.

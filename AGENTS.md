@@ -76,7 +76,8 @@ src/lib/gesture.ts     the pointer reducer: dim, swipe, long press, taps
 src/lib/settings.ts    the persisted night step
 src/lib/wake-lock.ts   the Screen Wake Lock keeper and iOS's gesture rule
 src/lib/adoration.ts   the feed URL and the online/offline decision
-src/lib/track.ts       the two edges of the horizontal track
+src/lib/track.ts       the two edges of the horizontal track, its give and its throw
+src/lib/spring.ts      the settle, sampled from a damped spring into a CSS easing
 src/fonts/             the EB Garamond subset, roman 400 and italic 400
 public/fonts/OFL.txt   the font's licence, shipped and precached
 index.html             all three screens in markup; the two wings wait offscreen
