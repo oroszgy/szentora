@@ -30,6 +30,9 @@ screen (ADR-0008); do not build a fallback player or a keep-alive hack.
 ## Consequences
 
 - The clock keeps the screen awake on current iPhones with no extra payload — from the first touch.
+- While that gesture is owed, the clock says so in one quiet line at its bottom edge (ADR-0008,
+  amended). The line is the only chrome the lock ever adds and it goes with the first granted
+  request.
 - A launch left untouched still sleeps after auto-lock: the app cannot make a gesture, and iOS will not
   grant the permission without one. Every use of the app begins with a touch, so this is a cold-start
   corner, not the common case.

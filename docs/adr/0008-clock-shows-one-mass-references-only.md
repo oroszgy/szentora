@@ -1,6 +1,7 @@
 # 0008 — The clock screen shows one Mass, references only
 
-- **Status:** accepted
+- **Status:** accepted; amended 2026-12-13 (the clock carries one line while the wake lock is owed a
+  gesture, ADR-0004)
 - **Date:** 2026-12-11
 
 ## Context
@@ -22,7 +23,8 @@ Two pieces of upstream data made the simple screen possible without guessing:
 
 - The clock screen shows the time, the Hungarian date, the references of **one** Mass, and — on a
   penitential day — its level as one quiet line under the date. No colour, no celebration titles, no
-  kind words, no credit, and no line about the wake lock: the app still asks for it, silently.
+  kind words, no credit. The wake lock is still asked for silently, with one exception: while iOS
+  owes the permission a gesture, the bottom edge carries one line asking for it (ADR-0004).
 - The Mass shown is the day's own: the **last** celebration without `typeLocal` that has readings.
   Days where every celebration is local fall back to the last one. (Upstream's order is the only
   ranking the data gives; last is where the Mass of the day sits.)

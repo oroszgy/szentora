@@ -96,4 +96,54 @@ describe("createWakeLockKeeper", () => {
 
     await expect(keeper.acquire()).resolves.toBeUndefined();
   });
+
+  it("asks for a gesture when the refusal is permission", async () => {
+    const requester = preparedRequester([
+      new DOMException("Permission was denied", "NotAllowedError"),
+    ]);
+    const keeper = createWakeLockKeeper(requester.request);
+
+    await keeper.acquire();
+
+    expect(keeper.needsGesture()).toBe(true);
+  });
+
+  it("stays quiet when the failure is not about permission", async () => {
+    const requester = preparedRequester([
+      new DOMException("Document is hidden", "InvalidStateError"),
+    ]);
+    const keeper = createWakeLockKeeper(requester.request);
+
+    await keeper.acquire();
+
+    expect(keeper.needsGesture()).toBe(false);
+  });
+
+  it("drops the ask once a gesture wins the lock", async () => {
+    const requester = preparedRequester([
+      new DOMException("Permission was denied", "NotAllowedError"),
+      fakeSentinel(),
+    ]);
+    const keeper = createWakeLockKeeper(requester.request);
+
+    await keeper.acquire();
+    await keeper.acquire();
+
+    expect(keeper.needsGesture()).toBe(false);
+  });
+
+  it("tells a subscriber when the ask comes and goes", async () => {
+    const requester = preparedRequester([
+      new DOMException("Permission was denied", "NotAllowedError"),
+      fakeSentinel(),
+    ]);
+    const keeper = createWakeLockKeeper(requester.request);
+    const seen: boolean[] = [];
+    keeper.onChange((needsGesture) => seen.push(needsGesture));
+
+    await keeper.acquire();
+    await keeper.acquire();
+
+    expect(seen).toEqual([true, false]);
+  });
 });

@@ -76,6 +76,7 @@ export function startApp(): void {
   const penanceLine = document.querySelector<HTMLElement>("#penance");
   const readings = document.querySelector<HTMLElement>("#readings");
   const clockScreen = document.querySelector<HTMLElement>("#clock-screen");
+  const wakeHint = document.querySelector<HTMLElement>("#wake-hint");
   const dimLayer = document.querySelector<HTMLElement>("#dim-layer");
   const track = document.querySelector<HTMLElement>("#track");
   const readingStrip = document.querySelector<HTMLElement>("#reading-strip");
@@ -99,6 +100,7 @@ export function startApp(): void {
     penanceLine === null ||
     readings === null ||
     clockScreen === null ||
+    wakeHint === null ||
     dimLayer === null ||
     track === null ||
     readingStrip === null ||
@@ -719,15 +721,19 @@ export function startApp(): void {
   // drops the lock when the app backgrounds, so every return to the foreground
   // asks again. On iOS the permission is granted only inside a user gesture, so
   // this first request, made while the page loads, is refused; the gesture
-  // listener below is what actually wins the lock. Nothing is shown either way
-  // (ADR-0008): a missing API, a refused request or a system release only costs
-  // the lock itself.
+  // listeners below are what actually wins the lock, and the one line the clock
+  // shows for it asks the user to make one. Everything else stays invisible
+  // (ADR-0008): a missing API, a refusal or a system release costs only the lock.
   const wakeLockApi = navigator.wakeLock;
   const wakeLock = createWakeLockKeeper(
     typeof wakeLockApi?.request === "function"
       ? (type: "screen") => wakeLockApi.request(type)
       : undefined,
   );
+
+  wakeLock.onChange((needsGesture) => {
+    wakeHint.hidden = !needsGesture;
+  });
 
   // Every gesture asks, cheaply: the first one is the only chance to be granted
   // and a later one recovers a lock the system dropped without a foreground
