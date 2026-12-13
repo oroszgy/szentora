@@ -1,7 +1,8 @@
 # 0011 — The wings leave by a drag toward the clock, and the pill goes
 
 - **Status:** accepted, amends ADR-0001, ADR-0005 and ADR-0009; amended by ADR-0012 (the release is a
-  throw, the edges give, the settle is a spring — its 25% rule and 240 ms slide no longer hold)
+  throw, the edges give, the settle is a spring — its 25% rule and 240 ms slide no longer hold) and
+  ADR-0013 (the reading side is a run of screens, so a wing may commit to its neighbour)
 - **Date:** 2026-12-12
 
 ## Context

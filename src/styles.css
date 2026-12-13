@@ -78,7 +78,8 @@ body {
 
 /*
  * The viewport frame. Full height, clipped: the track overflows by one screen
- * on either side, and nothing may scroll horizontally.
+ * on the left and by one per reading on the right, and nothing may scroll
+ * horizontally.
  */
 #app {
   position: relative;
@@ -88,12 +89,12 @@ body {
 }
 
 /*
- * The horizontal track: three full-viewport screens side by side, the reading
- * pane first in the markup and the clock in the middle. Its children flex past
- * its own width, so both wings sit offscreen and are clipped by #app rather
- * than hidden. The shell translates this element: no transition while a finger
- * drags it, a generated spring on commit or snap-back (ADR-0012). Reduced
- * motion drops the spring below.
+ * The horizontal track: full-viewport screens side by side, the adoration
+ * screen first in the markup, the clock second, and one screen per reading
+ * after it (ADR-0013). Its children flex past its own width, so the wings sit
+ * offscreen and are clipped by #app rather than hidden. The shell translates
+ * this element: no transition while a finger drags it, a generated spring on
+ * commit or snap-back (ADR-0012). Reduced motion drops the spring below.
  */
 #track {
   position: absolute;
@@ -101,8 +102,8 @@ body {
   z-index: var(--z-screens);
   display: flex;
   transition: none;
-  /* The clock is the middle screen: before the shell measures the viewport,
-     -100% of the track's own width shows it, never the reading wing. */
+  /* The clock is the second screen: before the shell measures the viewport,
+     -100% of the track's own width shows it, never a wing. */
   transform: translateX(-100%);
 }
 
@@ -113,12 +114,13 @@ body {
 }
 
 /*
- * The reading pane: a fixed strip and a native scroller (#11, #15). It is the
- * track's left-hand screen in the markup; the shell's base offset puts the
- * clock in the middle, so dragging the clock rightwards reveals this pane. The
- * fade is positioned against this box, so it stays inside the pane.
+ * A reading screen: a fixed strip and a native scroller (#11, #15). One per
+ * reading, generated into the track after the clock — the gospel first, then
+ * the earlier readings outward (ADR-0013) — so a leftward drag from the clock
+ * opens the gospel and each further leftward drag the next reading. The fade is
+ * positioned against this box, so it stays inside the screen.
  */
-#reading-screen {
+.reading-screen {
   position: relative;
   flex: 0 0 100%;
   height: 100%;
@@ -129,10 +131,11 @@ body {
 }
 
 /*
- * The strip: the safe-area inset plus the one-line header. It is the pane's
+ * The strip: the safe-area inset plus the one-line header. It is the screen's
  * gesture surface — the clock's dim maths and 600 ms press live here (#11) —
- * and a horizontal drag goes back to the clock (ADR-0011), so a drag that
- * starts here costs no text and never scrolls.
+ * and a horizontal drag steps the run, back toward the clock or on to the next
+ * reading (ADR-0011, ADR-0013), so a drag that starts here costs no text and
+ * never scrolls.
  */
 .reading-strip {
   padding: calc(env(safe-area-inset-top) + 0.95rem) 1.5rem 0.85rem;
@@ -189,7 +192,7 @@ body {
  * narrow end of the 45–54 character measure #12 took at this face — set
  * indent-only, with nothing centred, boxed or ruled (#13). It is a native
  * vertical scroller, so vertical movement here is the page's, never light
- * (#11); a horizontal drag goes back to the clock (ADR-0011). The bottom
+ * (#11); a horizontal drag steps the run (ADR-0011, ADR-0013). The bottom
  * padding keeps the last line clear of the home indicator.
  */
 .reading-body {

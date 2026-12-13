@@ -1,6 +1,6 @@
 # 0010 — A reading belongs to its day
 
-- **Status:** accepted
+- **Status:** accepted, amended by ADR-0013 (the pane holds the whole run, not one reading)
 - **Date:** 2026-12-11
 
 ## Context

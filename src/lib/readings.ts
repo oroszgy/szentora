@@ -43,6 +43,11 @@ export type PenanceLevel = 0 | 1 | 2 | 3;
 /**
  * What the app paints for a day: one Mass's references, the day's penance, and
  * — for the pane — each reading's text (#14).
+ *
+ * `readings` is in the app's own order: **the gospel first**, then the alleluja,
+ * the psalm and the earlier readings outward, because the reading run opens on
+ * the gospel and the clock lists the same order (ADR-0013). It is the reverse of
+ * the liturgy's order, which is the order upstream publishes.
  */
 export type Day = {
   key: string;
@@ -140,10 +145,13 @@ function readingKey(reading: Pick<Reading, "kind" | "ref">): string {
 }
 
 /**
- * One celebration's usable readings: one entry per kind and citation, in
- * liturgical order, each carrying every text its parts hold. Upstream sometimes
- * repeats a part; an identical text is kept once so a literal repeat does not
- * print the same passage twice.
+ * One celebration's usable readings: one entry per kind and citation, each
+ * carrying every text its parts hold, in the app's order — the liturgy's order
+ * reversed, so the gospel is first and the olvasmány last (ADR-0013). A part
+ * upstream repeats is kept once so a literal repeat does not print the same
+ * passage twice. A day's two readings that share the olvasmány/szentlecke rank
+ * reverse with the rest: walking back from the gospel is walking backwards
+ * through the Mass.
  */
 function readingsOf(celebration: Record<string, unknown>): Reading[] {
   const byIdentity = new Map<string, Reading>();
@@ -169,7 +177,8 @@ function readingsOf(celebration: Record<string, unknown>): Reading[] {
   return collected
     .map((reading, index) => ({ reading, index }))
     .sort((a, b) => KIND_RANK[a.reading.kind] - KIND_RANK[b.reading.kind] || a.index - b.index)
-    .map((entry) => entry.reading);
+    .map((entry) => entry.reading)
+    .reverse();
 }
 
 function sameTexts(a: string[], b: string[]): boolean {
@@ -388,6 +397,14 @@ export function nextDayState(state: DayState, event: DayEvent): DayTransition {
 /** Where the shell keeps the last good day for an offline launch (ADR-0002). */
 export const DAY_STORAGE_KEY = "szentora.day";
 
+/**
+ * The stored day's shape version. ADR-0013 reversed `readings` to put the
+ * gospel first, so a day written before it is in an order the app no longer
+ * means; it fails validation and is fetched once, exactly as ADR-0008's shape
+ * change was handled.
+ */
+const STORED_DAY_VERSION = 2;
+
 function storedReading(value: unknown): Reading | null {
   if (!isRecord(value)) return null;
   const kind = value["kind"];
@@ -407,6 +424,7 @@ function storedReading(value: unknown): Reading | null {
 
 function storedDay(value: unknown): Day | null {
   if (!isRecord(value)) return null;
+  if (value["v"] !== STORED_DAY_VERSION) return null;
   const key = value["key"];
   const penance = value["penance"];
   const readings = value["readings"];
@@ -443,5 +461,5 @@ export function parseStoredDay(raw: string | null): Day | null {
 
 /** The JSON the shell writes once a fetched day is painted. */
 export function serializeDay(day: Day): string {
-  return JSON.stringify(day);
+  return JSON.stringify({ v: STORED_DAY_VERSION, ...day });
 }

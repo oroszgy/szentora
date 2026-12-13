@@ -1,6 +1,7 @@
 # 0012 — The swipe is a throw: a projected release, edges that give, and a spring settle
 
-- **Status:** accepted, amends ADR-0011 (its 25% release rule and its 240 ms slide)
+- **Status:** accepted, amends ADR-0011 (its 25% release rule and its 240 ms slide); amended by
+  ADR-0013 (a reading screen's drag steps one screen within the run)
 - **Date:** 2026-12-13
 - **Decided by:** the user, on the report that the swipe "feels a bit unnatural on iOS"
 

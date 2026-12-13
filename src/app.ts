@@ -4,7 +4,7 @@ import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
 import { HINT_SEEN_VALUE, HINT_STORAGE_KEY, parseHintSeen } from "./lib/hint";
-import { isStaleDay, type HeldReading } from "./lib/pane";
+import { currentReading, isStaleDay, type HeldRun } from "./lib/pane";
 import {
   breakStyle,
   DAY_STORAGE_KEY,
@@ -23,9 +23,16 @@ import {
 } from "./lib/readings";
 import { readingBlocks, type InlineNode } from "./lib/sanitize";
 import * as settings from "./lib/settings";
-import { formatClock, formatHungarianDate, formatShortDay, liturgicalDateKey } from "./lib/time";
 import { SETTLE_SPRING, settleTransition } from "./lib/spring";
-import { commitScreen, dragTrackDx, trackOffset, type TrackScreen } from "./lib/track";
+import { formatClock, formatHungarianDate, formatShortDay, liturgicalDateKey } from "./lib/time";
+import {
+  CLOCK,
+  commitStop,
+  dragTrackDx,
+  restingDx,
+  trackOffset,
+  type TrackStop,
+} from "./lib/track";
 import { createWakeLockKeeper } from "./lib/wake-lock";
 import { mountSheet } from "./sheet";
 
@@ -48,13 +55,8 @@ const TRACK_TRANSITION = CSS.supports("transition-timing-function", "linear(0, 1
 const ADORATION_FRAME_TITLE = "Élő szentségimádás – EWTN";
 
 /**
- * The screen the track is committed to. The feed's picture owns its own
- * touches; the pane's body owns its vertical scroll, while the strip and the
- * feed's top band are app gesture surfaces.
+ * localStorage can be absent or throw (private mode); the app works without it.
  */
-type Screen = TrackScreen;
-
-/** localStorage can be absent or throw (private mode); the app works without it. */
 function readStorage(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
@@ -72,6 +74,25 @@ function writeStorage(key: string, value: string): void {
 }
 
 /**
+ * One generated reading screen and the pieces the shell paints into it. The
+ * screen carries its own reading, so its header and its text never depend on
+ * the clock's current day (#14, ADR-0010).
+ */
+type ReadingScreen = {
+  /** Where the screen sits in the run, counted from the gospel as 1 (ADR-0013). */
+  index: number;
+  reading: Reading;
+  section: HTMLElement;
+  strip: HTMLElement;
+  kind: HTMLElement;
+  ref: HTMLElement;
+  stale: HTMLElement;
+  hint: HTMLElement;
+  body: HTMLElement;
+  fade: HTMLElement;
+};
+
+/**
  * The clock shell. It paints the time and date synchronously, paints the day
  * remembered from an earlier launch before touching the network, then lets the
  * fetch policy in `readings` decide when the Budapest day must be fetched. A
@@ -87,13 +108,7 @@ export function startApp(): void {
   const wakeHint = document.querySelector<HTMLElement>("#wake-hint");
   const dimLayer = document.querySelector<HTMLElement>("#dim-layer");
   const track = document.querySelector<HTMLElement>("#track");
-  const readingStrip = document.querySelector<HTMLElement>("#reading-strip");
-  const readingKind = document.querySelector<HTMLElement>("#reading-kind");
-  const readingRef = document.querySelector<HTMLElement>("#reading-ref");
-  const readingStale = document.querySelector<HTMLElement>("#reading-stale");
-  const readingBody = document.querySelector<HTMLElement>("#reading-body");
-  const readingFade = document.querySelector<HTMLElement>("#reading-fade");
-  const readingHint = document.querySelector<HTMLElement>("#reading-hint");
+  const readingTemplate = document.querySelector<HTMLTemplateElement>("#reading-screen-template");
   const feed = document.querySelector<HTMLElement>("#adoration-feed");
   const offlineBox = document.querySelector<HTMLElement>("#adoration-offline");
   const watchLink = document.querySelector<HTMLAnchorElement>("#adoration-watch-link");
@@ -111,13 +126,7 @@ export function startApp(): void {
     wakeHint === null ||
     dimLayer === null ||
     track === null ||
-    readingStrip === null ||
-    readingKind === null ||
-    readingRef === null ||
-    readingStale === null ||
-    readingBody === null ||
-    readingFade === null ||
-    readingHint === null ||
+    readingTemplate === null ||
     feed === null ||
     offlineBox === null ||
     watchLink === null ||
@@ -134,25 +143,32 @@ export function startApp(): void {
   let level = dim.parseLevel(readStorage(dim.DIM_STORAGE_KEY));
   let hintSeen = parseHintSeen(readStorage(HINT_STORAGE_KEY));
   let gestureState = gesture.initialGestureState(window.innerWidth, window.innerHeight);
-  let screen: Screen = "clock";
+  let stop: TrackStop = CLOCK;
   let feedMounted = false;
 
   /**
-   * The text the pane is showing, captured when it opened. It is a value, not
-   * a lookup into the clock's current day: a date change never re-keys it
-   * (#14). Leaving the pane drops it.
+   * The reading run: the day the clock was painting when the run opened, its
+   * readings in the app's order, and the screen the reader is on. It is a
+   * value, not a lookup into the clock's current day: a date change never
+   * re-keys it (#14, ADR-0010). Reaching the clock drops it.
    */
-  let heldReading: HeldReading | null = null;
+  let run: HeldRun | null = null;
 
-  /** Which surface owns the press: the clock, the pane's strip or body, the feed's top band. */
+  /** The generated reading screens, one per reading, in the run's order (ADR-0013). */
+  let screens: ReadingScreen[] = [];
+
+  /** The day `screens` were built from; a different day or none means they are stale. */
+  let screensDay: Day | null = null;
+
+  /** Which surface owns the press: the clock, a screen's strip or body, the feed's top band. */
   type GestureSurface = "clock" | "strip" | "body" | "band";
   let gestureSurface: GestureSurface = "clock";
 
-  /** The line the current press started on, resolved to a reading on tap (#15). */
-  let pressedReading: HeldReading | null = null;
+  /** The line the current press started on, by its place in the day's readings (#15). */
+  let pressedReading: number | null = null;
 
-  /** One rendered line and the reading it stands for; the DOM keeps only the ref. */
-  const readingItems = new WeakMap<HTMLElement, Reading>();
+  /** One rendered line and the reading's place in the day; the DOM keeps only the ref. */
+  const readingItems = new WeakMap<HTMLElement, number>();
 
   // The inline script in index.html painted this same remembered level before
   // first paint; painting it again keeps the app's copy and the veil in step.
@@ -166,11 +182,13 @@ export function startApp(): void {
   /**
    * The one-time back-swipe hint on both wings (ADR-0011). One flag serves
    * both: whichever wing is left by a drag teaches that the clock is a drag
-   * away, and neither hint returns.
+   * away, and neither hint returns. The reading's hint lives on the gospel
+   * screen alone, where a rightward drag reaches the clock in one gesture
+   * (ADR-0013).
    */
   const paintHints = (): void => {
-    readingHint.hidden = hintSeen;
     adorationHint.hidden = hintSeen;
+    for (const screen of screens) screen.hint.hidden = hintSeen || screen.index !== 1;
   };
   const markHintSeen = (): void => {
     if (hintSeen) return;
@@ -181,32 +199,24 @@ export function startApp(): void {
   paintHints();
 
   /**
-   * Put the track `dx` px from the clock: negative reveals the feed, positive
-   * the reading pane (#15). The reading pane is the first section in the
-   * markup, so the clock is the middle child and one viewport width of base
-   * offset keeps it in view at dx 0. With `animate` false the track follows
-   * the finger; a commit or a snap-back settles it with the spring (ADR-0012).
+   * Put the track `dx` px from the clock: positive reveals the adoration
+   * screen, negative the reading run (ADR-0013). The adoration screen is the
+   * first section in the markup, so the clock is the second child and one
+   * viewport width of base offset keeps it in view at dx 0. With `animate`
+   * false the track follows the finger; a commit or a snap-back settles it with
+   * the spring (ADR-0012).
    */
   const paintTrack = (dx: number, animate: boolean): void => {
     track.style.transition = animate ? TRACK_TRANSITION : "none";
     track.style.transform = `translateX(${trackOffset(dx, window.innerWidth)}px)`;
   };
 
-  /** Where the track rests, measured from the clock, for the committed screen. */
-  const restingTrackDx = (): number => {
-    switch (screen) {
-      case "reading":
-        return window.innerWidth;
-      case "adoration":
-        return -window.innerWidth;
-      case "clock":
-        return 0;
-    }
-  };
+  /** Where the track rests, measured from the clock, for the committed stop. */
+  const restingTrackDx = (): number => restingDx(stop, window.innerWidth);
 
   /** The fallback is the feed's stand-in: never shown on the clock or while mounted. */
   const paintAdoration = (): void => {
-    offlineBox.hidden = screen !== "adoration" || feedMounted;
+    offlineBox.hidden = stop.kind !== "adoration" || feedMounted;
   };
 
   /**
@@ -232,12 +242,12 @@ export function startApp(): void {
   };
 
   /**
-   * The held reading's body: one paragraph per `<br>`, or one line per `<br>` in
-   * a flattened psalm (#10). Two texts under the one header follow each other
+   * One reading's body: one paragraph per `<br>`, or one line per `<br>` in a
+   * flattened psalm (#10). Two texts under the one header follow each other
    * with a paragraph gap; a text upstream left empty shows nothing at all
    * rather than an invented line (#16).
    */
-  const renderReadingBody = (reading: Reading): void => {
+  const renderReadingBody = (reading: Reading, body: HTMLElement): void => {
     const flat = breakStyle(reading.kind) === "line";
     const texts: HTMLElement[] = [];
 
@@ -256,80 +266,179 @@ export function startApp(): void {
       texts.push(group);
     }
 
-    readingBody.replaceChildren(...texts);
+    body.replaceChildren(...texts);
   };
 
   /**
    * The fold fade (#13): it says the page continues, and goes when the reader
    * reaches the end. The scroller owns the scroll; this only reads where it is.
    */
-  const paintFold = (): void => {
-    const atEnd = readingBody.scrollTop + readingBody.clientHeight >= readingBody.scrollHeight - 4;
-    readingFade.style.opacity = atEnd ? "0" : "1";
+  const paintFold = (screen: ReadingScreen): void => {
+    const atEnd = screen.body.scrollTop + screen.body.clientHeight >= screen.body.scrollHeight - 4;
+    screen.fade.style.opacity = atEnd ? "0" : "1";
   };
 
-  readingBody.addEventListener("scroll", paintFold, { passive: true });
-  window.addEventListener("resize", paintFold);
+  const paintFolds = (): void => {
+    for (const screen of screens) paintFold(screen);
+  };
+
+  window.addEventListener("resize", paintFolds);
   // A swapped-in font changes the page's height, and with it where the fold is.
-  document.fonts?.addEventListener("loadingdone", paintFold);
+  document.fonts?.addEventListener("loadingdone", paintFolds);
 
   /**
-   * The pane's header line: the clock's voice (#10), plus the held day's own
-   * short date whenever that day is not the Budapest date (#14). The tail is
-   * derived from the held key, never from the clock's current day or from a
-   * failed fetch, so it appears within one tick of midnight and goes with the
-   * reading it names.
+   * Every screen's header line: the clock's voice (#10), plus the held day's
+   * own short date whenever that day is not the Budapest date (#14). The tail
+   * is derived from the screens' day, never from the clock's current day or
+   * from a failed fetch, so it appears within one tick of midnight and goes
+   * with the readings it names.
    */
-  const paintReadingHeader = (now: Date): void => {
-    const held = heldReading;
-    if (held === null) {
-      readingKind.textContent = "";
-      readingRef.textContent = "";
-      readingStale.textContent = "";
-      return;
+  const paintReadingChrome = (now: Date): void => {
+    const dayKey = run?.dayKey ?? screensDay?.key;
+    const stale =
+      dayKey !== undefined && isStaleDay(dayKey, now) ? `· ${formatShortDay(dayKey)}` : "";
+    for (const screen of screens) {
+      screen.kind.textContent = screen.reading.kind;
+      screen.ref.textContent = screen.reading.ref;
+      screen.stale.textContent = stale;
     }
-    readingKind.textContent = held.reading.kind;
-    readingRef.textContent = held.reading.ref;
-    readingStale.textContent = isStaleDay(held.dayKey, now)
-      ? `· ${formatShortDay(held.dayKey)}`
-      : "";
   };
 
-  const paintReading = (): void => {
-    paintReadingHeader(new Date());
-    if (heldReading === null) {
-      readingBody.replaceChildren();
-      paintFold();
-      return;
-    }
-    renderReadingBody(heldReading.reading);
-    // A newly opened reading starts at the top of the scroller (#11).
-    readingBody.scrollTop = 0;
-    window.requestAnimationFrame(paintFold);
+  /**
+   * The run's screens, generated from the template one per reading and always
+   * in the day's own order (ADR-0013). A day with no readings has no run to
+   * open.
+   */
+  const removeScreens = (): void => {
+    for (const screen of screens) screen.section.remove();
+    screens = [];
+    screensDay = null;
   };
 
-  const showReading = (next: HeldReading): void => {
-    heldReading = next;
-    paintReading();
-    screen = "reading";
+  const buildScreens = (day: Day): void => {
+    for (const screen of screens) screen.section.remove();
+    screens = [];
+    screensDay = day;
+
+    for (const [offset, reading] of day.readings.entries()) {
+      const index = offset + 1;
+      const fragment = readingTemplate.content.cloneNode(true) as DocumentFragment;
+      const section = fragment.querySelector<HTMLElement>(".reading-screen");
+      const strip = fragment.querySelector<HTMLElement>(".reading-strip");
+      const kind = fragment.querySelector<HTMLElement>(".reading-kind");
+      const ref = fragment.querySelector<HTMLElement>(".reading-ref");
+      const stale = fragment.querySelector<HTMLElement>(".reading-stale");
+      const hint = fragment.querySelector<HTMLElement>(".reading-hint");
+      const body = fragment.querySelector<HTMLElement>(".reading-body");
+      const fade = fragment.querySelector<HTMLElement>(".reading-fade");
+      if (
+        section === null ||
+        strip === null ||
+        kind === null ||
+        ref === null ||
+        stale === null ||
+        hint === null ||
+        body === null ||
+        fade === null
+      ) {
+        throw new Error("reading markup missing");
+      }
+
+      section.setAttribute("aria-label", reading.kind);
+      const screen: ReadingScreen = {
+        index,
+        reading,
+        section,
+        strip,
+        kind,
+        ref,
+        stale,
+        hint,
+        body,
+        fade,
+      };
+      wireScreen(screen);
+      track.append(section);
+      screens.push(screen);
+      renderReadingBody(reading, body);
+    }
+
+    paintReadingChrome(new Date());
+    paintHints();
+    window.requestAnimationFrame(paintFolds);
+  };
+
+  /**
+   * The screens a drag or a tap is about to reveal. They are built from the
+   * day the clock is painting, and an open run is never rebuilt: a midnight or
+   * a refetch must not replace the text the reader is on (ADR-0010). Returns
+   * how many reading screens the row holds.
+   */
+  const ensureScreens = (): number => {
+    if (run !== null) return run.readings.length;
+    const day = dayState.shown;
+    if (day === null) {
+      if (screens.length > 0 || screensDay !== null) removeScreens();
+      return 0;
+    }
+    if (day !== screensDay) buildScreens(day);
+    return screens.length;
+  };
+
+  const showAdoration = (): void => {
+    stop = { kind: "adoration" };
+    run = null;
+    paintTrack(restingTrackDx(), true);
+    watchLink.hidden = false;
+    syncFeed();
+    paintAdoration();
+  };
+
+  const showClock = (): void => {
+    stop = CLOCK;
+    // The run is dropped with its scroll: the next open rebuilds it from the
+    // day, so a reading always starts at the top (ADR-0010, ADR-0011).
+    run = null;
+    screensDay = null;
     paintTrack(restingTrackDx(), true);
     watchLink.hidden = true;
     paintAdoration();
   };
 
   /**
-   * A rightward drag has no line under the finger, so the pane opens at the
-   * day's first reading. A day with no readings has no pane to show: the track
-   * settles back on the clock.
+   * Put the reader on one screen of the run: the gospel from a drag, the
+   * tapped line from the clock, the neighbouring reading from a swipe. A run
+   * that is already open keeps its day and its screens, so a step never
+   * re-keys the text (ADR-0010).
    */
-  const showReadingFromDrag = (): void => {
-    const shown = dayState.shown;
-    const first = shown?.readings[0];
-    if (shown === null || first === undefined) {
+  const showReading = (index: number): void => {
+    const held = run;
+    const dayKey = held?.dayKey ?? dayState.shown?.key;
+    const readingsOfRun = held?.readings ?? dayState.shown?.readings;
+    if (dayKey === undefined || readingsOfRun === undefined) {
       paintTrack(restingTrackDx(), true);
       return;
     }
-    showReading({ dayKey: shown.key, reading: first });
+    const reading = currentReading({ dayKey, readings: readingsOfRun, index });
+    if (reading === null) {
+      paintTrack(restingTrackDx(), true);
+      return;
+    }
+
+    // Opening from the clock builds the screens from the day being painted.
+    if (held === null) ensureScreens();
+    run = { dayKey, readings: readingsOfRun, index };
+    stop = { kind: "reading", index };
+    paintReadingChrome(new Date());
+    paintHints();
+    paintTrack(restingTrackDx(), true);
+    watchLink.hidden = true;
+    paintAdoration();
+
+    const screen = screens[index - 1];
+    if (held === null && screen !== undefined) {
+      window.requestAnimationFrame(() => paintFold(screen));
+    }
   };
 
   /**
@@ -361,24 +470,7 @@ export function startApp(): void {
       unmountFeed();
       return;
     }
-    if (screen === "adoration") mountFeed();
-  };
-
-  const showAdoration = (): void => {
-    screen = "adoration";
-    paintTrack(restingTrackDx(), true);
-    watchLink.hidden = false;
-    syncFeed();
-    paintAdoration();
-  };
-
-  const showClock = (): void => {
-    screen = "clock";
-    heldReading = null;
-    paintReading();
-    paintTrack(restingTrackDx(), true);
-    watchLink.hidden = true;
-    paintAdoration();
+    if (stop.kind === "adoration") mountFeed();
   };
 
   watchLink.href = ADORATION_WATCH_URL;
@@ -412,28 +504,34 @@ export function startApp(): void {
         break;
       case "swipe": {
         // Every screen follows a drag toward its neighbour, giving at its edges
-        // rather than stopping dead (ADR-0012). The release is a throw: the
-        // projected end decides where it lands, and a wing's drag can only
-        // ever settle on the clock (ADR-0011).
+        // rather than stopping dead (ADR-0012). A leftward release moves forward
+        // along the row, a rightward one back; a wing's drag can only ever
+        // settle on the clock or the neighbouring reading (ADR-0011, ADR-0013).
         if (!persist) {
-          paintTrack(dragTrackDx(screen, intent.dx, window.innerWidth), false);
+          paintTrack(dragTrackDx(stop, intent.dx, window.innerWidth, ensureScreens()), false);
           break;
         }
-        const next = commitScreen(screen, intent.dx, intent.velocity, window.innerWidth);
+        const next = commitStop(
+          stop,
+          intent.dx,
+          intent.velocity,
+          window.innerWidth,
+          ensureScreens(),
+        );
         if (next === null) {
           paintTrack(restingTrackDx(), true);
-        } else if (next === "reading") {
-          showReadingFromDrag();
-        } else if (next === "adoration") {
+        } else if (next.kind === "adoration") {
           showAdoration();
-        } else {
+        } else if (next.kind === "clock") {
           markHintSeen();
           showClock();
+        } else {
+          showReading(next.index);
         }
         break;
       }
       case "doubleTap":
-        // The night toggle stays the clock's; the pane's dim is the strip drag (#11).
+        // The night toggle stays the clock's; a screen's dim is its strip drag (#11).
         if (gestureSurface !== "clock") break;
         paintLevel(dim.toggleNight(level, appSettings.nightStep));
         rememberLevel();
@@ -442,9 +540,9 @@ export function startApp(): void {
         sheet.open(appSettings.nightStep);
         break;
       case "tap": {
-        const reading = pressedReading;
+        const index = pressedReading;
         pressedReading = null;
-        if (gestureSurface === "clock" && reading !== null) showReading(reading);
+        if (gestureSurface === "clock" && index !== null) showReading(index);
         break;
       }
     }
@@ -472,24 +570,22 @@ export function startApp(): void {
   };
 
   /**
-   * The reading line a press started on, captured with the day the clock is
-   * painting. The DOM line shows only the reference, so the rendered list
-   * remembers which reading it stands for (#15).
+   * The reading line a press started on, by its place in the day's readings.
+   * The DOM line shows only the reference, so the rendered list remembers which
+   * reading it stands for (#15).
    */
-  const readingFromTarget = (event: PointerEvent): HeldReading | null => {
+  const readingFromTarget = (event: PointerEvent): number | null => {
     const target = event.target;
-    const shown = dayState.shown;
-    if (!(target instanceof Element) || shown === null) return null;
+    if (!(target instanceof Element)) return null;
     const item = target.closest<HTMLElement>(".reading-item");
-    const reading = item === null ? undefined : readingItems.get(item);
-    return reading === undefined ? null : { dayKey: shown.key, reading };
+    return item === null ? null : (readingItems.get(item) ?? null);
   };
 
   /**
-   * One press starts on one surface: the clock's page, the pane's strip or
-   * body, or the feed's top band. The clock and the strip dim; the strip also
-   * keeps the long press. The body and the band never dim and have no long
-   * press, and the body's vertical axis stays the browser's (ADR-0011).
+   * One press starts on one surface: the clock's page, a reading screen's strip
+   * or body, or the feed's top band. The clock and a strip dim; a strip also
+   * keeps the long press. A body and the band never dim and have no long press,
+   * and a body's vertical axis stays the browser's (ADR-0011).
    */
   const beginPress = (event: PointerEvent, surface: GestureSurface, element: HTMLElement): void => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -560,20 +656,27 @@ export function startApp(): void {
     paintTrack(restingTrackDx(), true);
   };
 
+  /** A generated reading screen takes its own gestures: the strip dims, the body scrolls. */
+  function wireScreen(screen: ReadingScreen): void {
+    screen.body.addEventListener("scroll", () => paintFold(screen), { passive: true });
+
+    screen.strip.addEventListener("pointerdown", (event) =>
+      beginPress(event, "strip", screen.strip),
+    );
+    screen.strip.addEventListener("pointermove", movePress);
+    screen.strip.addEventListener("pointerup", endPress);
+    screen.strip.addEventListener("pointercancel", cancelPress);
+
+    screen.body.addEventListener("pointerdown", (event) => beginPress(event, "body", screen.body));
+    screen.body.addEventListener("pointermove", movePress);
+    screen.body.addEventListener("pointerup", endPress);
+    screen.body.addEventListener("pointercancel", cancelPress);
+  }
+
   clockScreen.addEventListener("pointerdown", (event) => beginPress(event, "clock", clockScreen));
   clockScreen.addEventListener("pointermove", movePress);
   clockScreen.addEventListener("pointerup", endPress);
   clockScreen.addEventListener("pointercancel", cancelPress);
-
-  readingStrip.addEventListener("pointerdown", (event) => beginPress(event, "strip", readingStrip));
-  readingStrip.addEventListener("pointermove", movePress);
-  readingStrip.addEventListener("pointerup", endPress);
-  readingStrip.addEventListener("pointercancel", cancelPress);
-
-  readingBody.addEventListener("pointerdown", (event) => beginPress(event, "body", readingBody));
-  readingBody.addEventListener("pointermove", movePress);
-  readingBody.addEventListener("pointerup", endPress);
-  readingBody.addEventListener("pointercancel", cancelPress);
 
   adorationSwipe.addEventListener("pointerdown", (event) =>
     beginPress(event, "band", adorationSwipe),
@@ -624,13 +727,13 @@ export function startApp(): void {
   const renderDay = (day: Day): void => {
     const list = document.createElement("ul");
     list.className = "reading-list";
-    for (const reading of day.readings) {
+    day.readings.forEach((reading, index) => {
       const item = document.createElement("li");
       item.className = "reading-item";
       item.textContent = reading.ref;
-      readingItems.set(item, reading);
+      readingItems.set(item, index + 1);
       list.append(item);
-    }
+    });
     readings.replaceChildren(list);
   };
 
@@ -655,6 +758,10 @@ export function startApp(): void {
     } else {
       readings.replaceChildren();
     }
+
+    // The run's screens follow the day the clock paints, unless the reader is
+    // on one of them (ADR-0010).
+    if (run === null) ensureScreens();
   };
 
   /**
@@ -710,9 +817,9 @@ export function startApp(): void {
   const tick = (): void => {
     const now = new Date();
     paintTime();
-    // A held reading is not re-rendered at midnight, but its date tail is a
-    // fact about the day and appears within one tick (#14).
-    if (screen === "reading") paintReadingHeader(now);
+    // A held run is not re-rendered at midnight, but its date tail is a fact
+    // about the day and appears within one tick (#14).
+    if (stop.kind === "reading") paintReadingChrome(now);
     dispatchDay({ type: "tick", key: liturgicalDateKey(now), now: now.getTime() });
   };
 
@@ -756,12 +863,12 @@ export function startApp(): void {
 
   // A foreground return has three jobs: a night left open is corrected
   // (ADR-0002), the browser's dropped wake lock is asked for again (ADR-0004),
-  // and a reading held across midnight gives way to the clock (#14). A return
-  // inside the same day leaves the pane exactly where it was.
+  // and a run held across midnight gives way to the clock (#14). A return
+  // inside the same day leaves the run exactly where it was.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     const now = new Date();
-    if (screen === "reading" && heldReading !== null && isStaleDay(heldReading.dayKey, now)) {
+    if (stop.kind === "reading" && run !== null && isStaleDay(run.dayKey, now)) {
       showClock();
     }
     dispatchDay({ type: "visible", key: liturgicalDateKey(now), now: now.getTime() });
