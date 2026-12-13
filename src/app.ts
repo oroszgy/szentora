@@ -25,6 +25,7 @@ import { readingBlocks, type InlineNode } from "./lib/sanitize";
 import * as settings from "./lib/settings";
 import { formatClock, formatHungarianDate, formatShortDay, liturgicalDateKey } from "./lib/time";
 import { clampTrackDx, commitScreen, dragTrackDx, type TrackScreen } from "./lib/track";
+import { createWakeLockKeeper } from "./lib/wake-lock";
 import { mountSheet } from "./sheet";
 
 const TICK_MS = 5_000;
@@ -716,30 +717,28 @@ export function startApp(): void {
 
   // ADR-0004: hold the screen awake while the app is in front. The browser
   // drops the lock when the app backgrounds, so every return to the foreground
-  // asks again. Nothing is shown either way (ADR-0008): a missing API, a
-  // rejected request or a system release only costs the lock itself.
-  let wakeLockSentinel: WakeLockSentinel | null = null;
-  let wakeLockRequestPending = false;
+  // asks again. On iOS the permission is granted only inside a user gesture, so
+  // this first request, made while the page loads, is refused; the gesture
+  // listener below is what actually wins the lock. Nothing is shown either way
+  // (ADR-0008): a missing API, a refused request or a system release only costs
+  // the lock itself.
+  const wakeLockApi = navigator.wakeLock;
+  const wakeLock = createWakeLockKeeper(
+    typeof wakeLockApi?.request === "function"
+      ? (type: "screen") => wakeLockApi.request(type)
+      : undefined,
+  );
 
-  const requestWakeLock = async (): Promise<void> => {
-    if (wakeLockRequestPending) return;
-    if (typeof navigator.wakeLock?.request !== "function") return;
-
-    wakeLockRequestPending = true;
-    try {
-      // Holding the sentinel in this closure keeps it from being garbage-collected.
-      const sentinel = await navigator.wakeLock.request("screen");
-      wakeLockSentinel = sentinel;
-      sentinel.addEventListener("release", () => {
-        if (wakeLockSentinel !== sentinel) return;
-        wakeLockSentinel = null;
-      });
-    } catch {
-      wakeLockSentinel = null;
-    } finally {
-      wakeLockRequestPending = false;
-    }
+  // Every gesture asks, cheaply: the first one is the only chance to be granted
+  // and a later one recovers a lock the system dropped without a foreground
+  // return. A capture listener on the window sees the app's own surfaces; a
+  // touch inside the feed's iframe never reaches it, and does not need to.
+  const requestWakeLock = (): void => {
+    void wakeLock.acquire();
   };
+  for (const type of ["pointerdown", "keydown", "click"] as const) {
+    window.addEventListener(type, requestWakeLock, { capture: true, passive: true });
+  }
 
   // A foreground return has three jobs: a night left open is corrected
   // (ADR-0002), the browser's dropped wake lock is asked for again (ADR-0004),
@@ -753,7 +752,7 @@ export function startApp(): void {
     }
     dispatchDay({ type: "visible", key: liturgicalDateKey(now), now: now.getTime() });
     paintTime();
-    void requestWakeLock();
+    requestWakeLock();
   });
-  void requestWakeLock();
+  requestWakeLock();
 }
