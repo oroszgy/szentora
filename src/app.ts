@@ -24,7 +24,8 @@ import {
 import { readingBlocks, type InlineNode } from "./lib/sanitize";
 import * as settings from "./lib/settings";
 import { formatClock, formatHungarianDate, formatShortDay, liturgicalDateKey } from "./lib/time";
-import { clampTrackDx, commitScreen, dragTrackDx, type TrackScreen } from "./lib/track";
+import { SETTLE_SPRING, settleTransition } from "./lib/spring";
+import { commitScreen, dragTrackDx, trackOffset, type TrackScreen } from "./lib/track";
 import { createWakeLockKeeper } from "./lib/wake-lock";
 import { mountSheet } from "./sheet";
 
@@ -33,8 +34,15 @@ const TICK_MS = 5_000;
 /** One readings attempt may not hang forever; a timed-out attempt counts as failed (ADR-0002). */
 const FETCH_TIMEOUT_MS = 8_000;
 
-/** The slide between the screens; reduced motion drops it in the stylesheet. */
-const TRACK_TRANSITION = "transform 240ms ease";
+/**
+ * The settle between the screens: a damped spring, generated once as a CSS
+ * easing. A browser without `linear()` would drop the whole declaration and
+ * jump, so it gets the plain slide instead (ADR-0012). Reduced motion drops
+ * either one in the stylesheet.
+ */
+const TRACK_TRANSITION = CSS.supports("transition-timing-function", "linear(0, 1)")
+  ? settleTransition(SETTLE_SPRING)
+  : "transform 240ms ease";
 
 /** The iframe's Hungarian accessible name (ADR-0005). */
 const ADORATION_FRAME_TITLE = "Élő szentségimádás – EWTN";
@@ -175,12 +183,11 @@ export function startApp(): void {
    * the reading pane (#15). The reading pane is the first section in the
    * markup, so the clock is the middle child and one viewport width of base
    * offset keeps it in view at dx 0. With `animate` false the track follows
-   * the finger; a commit or a snap-back slides briefly.
+   * the finger; a commit or a snap-back settles it with the spring (ADR-0012).
    */
   const paintTrack = (dx: number, animate: boolean): void => {
     track.style.transition = animate ? TRACK_TRANSITION : "none";
-    const px = clampTrackDx(dx, window.innerWidth) - window.innerWidth;
-    track.style.transform = `translateX(${px}px)`;
+    track.style.transform = `translateX(${trackOffset(dx, window.innerWidth)}px)`;
   };
 
   /** Where the track rests, measured from the clock, for the committed screen. */
@@ -402,14 +409,15 @@ export function startApp(): void {
         if (persist) rememberLevel();
         break;
       case "swipe": {
-        // Every screen follows a drag toward its neighbour; the release decides
-        // (ADR-0011). A wing's drag stops at the clock, so one gesture moves one
-        // screen, and the reducer has already applied the 25% threshold.
+        // Every screen follows a drag toward its neighbour, giving at its edges
+        // rather than stopping dead (ADR-0012). The release is a throw: the
+        // projected end decides where it lands, and a wing's drag can only
+        // ever settle on the clock (ADR-0011).
         if (!persist) {
           paintTrack(dragTrackDx(screen, intent.dx, window.innerWidth), false);
           break;
         }
-        const next = commitScreen(screen, intent.dx, window.innerWidth, intent.commit);
+        const next = commitScreen(screen, intent.dx, intent.velocity, window.innerWidth);
         if (next === null) {
           paintTrack(restingTrackDx(), true);
         } else if (next === "reading") {
@@ -521,7 +529,7 @@ export function startApp(): void {
       stopLongPress();
       return;
     }
-    apply(gesture.move(gestureState, event.clientX, event.clientY));
+    apply(gesture.move(gestureState, event.clientX, event.clientY, performance.now()));
     // A drift under MOVE_THRESHOLD_PX keeps the press `pressed` — a real finger
     // never stays perfectly still — so the long-press timer must survive it.
     // Only a recognised drag (dim or swipe) clears the timer.

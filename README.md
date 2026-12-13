@@ -20,9 +20,12 @@ verification still owed in [`docs/open-questions.md`](docs/open-questions.md) §
 | Adoration (swipe left; swipe right to return) | The EWTN live adoration embed, full screen, with the time laid over its top band   |
 
 Pull down to dim, pull up to brighten, double tap for the night step, swipe left for the feed, swipe
-right — or tap a reference line — for the reading. Each wing goes back to the clock with a drag toward
-it: leftward from the reading, rightward from the feed. A one-time hint on each wing says the direction
-until the first back-swipe; `← óra` is gone. The app asks the screen to stay awake. Settings are one
+right — or tap a reference line — for the reading. A swipe is a throw: a quick flick turns the page
+from almost no distance, a slow drag has to travel half a screen to leave the clock and a quarter to
+come back to it, the track gives at its edges instead of stopping dead, and it settles on a spring.
+Each wing goes back to the clock with a drag toward it: leftward from the reading, rightward from the
+feed. A one-time hint on each wing says the direction until the first back-swipe; `← óra` is gone. The
+app asks the screen to stay awake. Settings are one
 long press away: hold the date and the night step is a slider (0.2–0.92, 0.6 by default) with its
 current value, a `kész` button and the credit. `Megnyitás a YouTube-on` is there in both of the feed's
 states — a live stream and a dead one — because a stream that ends cannot be detected from outside the
@@ -40,8 +43,8 @@ reading opened before midnight keeps the day it came from and names it with that
   sheet.
 - Pure, tested modules in `src/lib/`: `time`, `readings` (upstream shape, fetch policy, storage),
   `pane` (the held reading, the stale-day test), `sanitize` (upstream's inline HTML as nodes), `dim`,
-  `gesture`, `settings`, `adoration`, `track`, `wake-lock` (the Screen Wake Lock and the gesture that
-  wins it).
+  `gesture`, `settings`, `adoration`, `track`, `spring` (the settle as a generated CSS easing),
+  `wake-lock` (the Screen Wake Lock and the gesture that wins it).
 - EB Garamond as the measured Hungarian subset (`src/fonts/`, two files) with its OFL licence in
   `public/fonts/`; both precached by the service worker.
 - `vite-plugin-pwa`: manifest, icons, service worker, `autoUpdate` registration, and a network-first

@@ -92,8 +92,8 @@ body {
  * pane first in the markup and the clock in the middle. Its children flex past
  * its own width, so both wings sit offscreen and are clipped by #app rather
  * than hidden. The shell translates this element: no transition while a finger
- * drags it, a short slide on commit or snap-back. Reduced motion drops the
- * slide below.
+ * drags it, a generated spring on commit or snap-back (ADR-0012). Reduced
+ * motion drops the spring below.
  */
 #track {
   position: absolute;
