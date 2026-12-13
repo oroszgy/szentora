@@ -264,6 +264,8 @@ body {
   display: grid;
   grid-template-rows: 1fr;
   justify-items: center;
+  /* The wake-lock hint is pinned to the bottom edge, out of the clock's flow. */
+  position: relative;
   padding: calc(env(safe-area-inset-top) + 1rem) 1.5rem calc(env(safe-area-inset-bottom) + 2rem);
   /* The clock owns the vertical drag: no scrolling, selection or callout (ADR-0003). */
   touch-action: none;
@@ -537,6 +539,22 @@ body {
 /* ADR-0008: the day's penance, one quiet word under the date; absent otherwise. */
 .penance {
   margin: 0;
+  font-size: clamp(0.72rem, 2.9vw, 0.82rem);
+  color: var(--muted);
+}
+
+/*
+ * ADR-0004: the invitation to the gesture iOS needs before it grants the wake
+ * lock. It sits at the bottom edge, out of the clock's flow, so winning the lock
+ * never nudges the time, and it goes with the refusal that raised it.
+ */
+.wake-hint {
+  position: absolute;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 0.9rem);
+  left: 0;
+  margin: 0;
+  text-align: center;
   font-size: clamp(0.72rem, 2.9vw, 0.82rem);
   color: var(--muted);
 }

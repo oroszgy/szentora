@@ -40,7 +40,8 @@ reading opened before midnight keeps the day it came from and names it with that
   sheet.
 - Pure, tested modules in `src/lib/`: `time`, `readings` (upstream shape, fetch policy, storage),
   `pane` (the held reading, the stale-day test), `sanitize` (upstream's inline HTML as nodes), `dim`,
-  `gesture`, `settings`, `adoration`, `track`.
+  `gesture`, `settings`, `adoration`, `track`, `wake-lock` (the Screen Wake Lock and the gesture that
+  wins it).
 - EB Garamond as the measured Hungarian subset (`src/fonts/`, two files) with its OFL licence in
   `public/fonts/`; both precached by the service worker.
 - `vite-plugin-pwa`: manifest, icons, service worker, `autoUpdate` registration, and a network-first
@@ -56,7 +57,10 @@ reading opened before midnight keeps the day it came from and names it with that
   it does not save battery and it cannot outshine sunlight.
 - **No true fullscreen on iPhone.** An installed web app keeps the status bar; `black-translucent`
   and safe-area insets keep it quiet.
-- **Wake lock needs iOS 18.4+** inside a home-screen web app. Older iOS just lets the screen sleep.
+- **Wake lock needs iOS 18.4+, and the first touch after opening.** iOS grants the permission only
+  inside a user gesture, so a launch left untouched still sleeps after auto-lock; the first drag or tap
+  wins the lock and keeps it, and the clock's one bottom line says so until it is won. Older iOS just
+  lets the screen sleep.
 - **The feed is a YouTube iframe, not our player.** A dead stream is handled with a link out; the app
   cannot pause or replace it from outside.
 - **The wings leave by a swipe only.** There is no button on the reading or the feed: the one-time
@@ -84,7 +88,7 @@ npm run preview
 ## Install on the iPhone
 
 Once deployed: open the Pages URL in Safari → Share → **Add to Home Screen** → open it from the home
-screen (iOS 18.4+ for the wake lock).
+screen (iOS 18.4+ for the wake lock, then touch the clock once to win it).
 
 ## Deploy
 

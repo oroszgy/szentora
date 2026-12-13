@@ -61,6 +61,12 @@
               aria-label="Mai olvasmányok"
             ></section>
           </div>
+          <!--
+            ADR-0004: iOS grants the wake lock only inside a user gesture, so a
+            cold launch owes one. This is the clock's only chrome for it, and it
+            goes the moment the lock is held (ADR-0008, amended).
+          -->
+          <p id="wake-hint" class="wake-hint" hidden>koppints ide, hogy ébren maradjon a kijelző</p>
         </section>
 
         <!--
