@@ -5,10 +5,11 @@ references on the clock, the full text one tap away — and one swipe from the E
 Hungarian UI, iPhone-first, GitHub Pages.
 
 **v1 is built.** The clock paints the time, the Budapest day's readings, the reading run with their
-text, dim, the night-step sheet, the adoration feed and the wake lock. The away-day design — choosing
-another day from the clock's date — is recorded in ADR-0014 and is not built yet. The decisions live
-in `docs/adr/`; the few still open are in `docs/open-questions.md` — check before hardening one of
-them into "the way it is".
+text, dim, the night-step sheet, the adoration feed and the wake lock. Tapping the clock's date opens
+a dark calendar day sheet for choosing another day's readings — a session-only chosen day, a full
+Hungarian date line formatted from the day key, a year-bearing reading date tail for non-today days
+and day-neutral unavailable copy (ADR-0014). The decisions live in `docs/adr/`; the few still open
+are in `docs/open-questions.md` — check before hardening one of them into "the way it is".
 
 ## Where the truth lives
 
@@ -30,6 +31,12 @@ them into "the way it is".
   200); outside that range upstream returns a 404 HTML page. Whole calendar years are generated
   manually upstream and past days are rewritten retroactively. Findings: branch
   `research/upstream-day-coverage` (`docs/research/2026-12-21-upstream-day-coverage.md`).
+- The day picker, stepping and month arrows are bounded by the one maintenance constant
+  `PUBLISHED_RANGE` in `src/lib/calendar.ts` (2025-01-01 through 2027-12-31); bump it when upstream
+  publishes a new year (ADR-0014). Out-of-range days are disabled and stepping stops at the edges.
+- The app stores only today's normalised day in `localStorage` (`szentora.day`, shape v2 unchanged);
+  chosen days are fetched on demand, cached in session memory only and never survive a relaunch
+  (ADR-0014).
 - A day carries `date.ISO` and `celebration[]`; each celebration has `title`, `name`, `colorText`
   (Hungarian colour word) and `parts[]`.
 - Only `parts[]` whose `short_title` is `olvasmány | szentlecke | zsoltár | alleluja | evangélium`
@@ -71,16 +78,18 @@ npm run build     # production build into dist/; BASE_PATH=/<repo>/ for project 
 
 ```
 src/main.ts            registers the service worker, starts the app
-src/app.ts             the DOM shell: the clock, the reading run, dim, gestures, fetch policy, wake lock
+src/app.ts             the DOM shell: clock, reading run, dim, gestures, fetch policy, chosen-day lifecycle, wake lock
 src/config.ts          the video id and the readings base URL
-src/sheet.ts           the night-step sheet: slider, current value, kész
-src/lib/time.ts        clock, Hungarian date and the day's short date
-src/lib/readings.ts    upstream shape, the app's order, fetch policy and the stored day (with texts)
-src/lib/pane.ts        the held run and the stale-day predicate
+src/sheet.ts           both sheets: night step (slider, value, kész, credit) and day calendar (grid, ma)
+src/lib/time.ts        clock, full Hungarian date from a day key, year-bearing short date tail
+src/lib/readings.ts    upstream shape, app's order, today/chosen-day fetch policy and stored today's day
+src/lib/calendar.ts    Monday-first month grid, published-range bounds, day/month stepping
+src/lib/pane.ts        held run, date-tail predicate, new-day return, stale-day test
 src/lib/sanitize.ts    upstream's inline HTML as a whitelisted node tree
 src/lib/dim.ts         dim levels, the drag mapping, the night toggle
-src/lib/gesture.ts     the pointer reducer: dim, swipe, long press, taps
+src/lib/gesture.ts     the pointer reducer: dim, swipe, long press, taps and the date tap target
 src/lib/settings.ts    the persisted night step
+src/lib/hint.ts        the persisted one-time back-swipe hint flag
 src/lib/wake-lock.ts   the Screen Wake Lock keeper and iOS's gesture rule
 src/lib/adoration.ts   the feed URL and the online/offline decision
 src/lib/track.ts       the row's stops, its give and its throw
@@ -106,7 +115,9 @@ way `src/lib/time.ts` was added: test first, then wire it in `src/app.ts`.
 
 Three things a desktop cannot prove: the wake lock inside the installed app, the YouTube iframe inside
 standalone mode (autoplay, controls, fullscreen takeover), and the safe-area layout. Check them on the
-iPhone once those pieces exist.
+iPhone once those pieces exist. The full list of owed device checks — including the away-day date tap,
+day sheet, 44 px cells, month arrows and stepping in standalone mode, and VoiceOver/Switch Control
+reachability — lives in `docs/open-questions.md` §5.
 
 ## Agent skills
 
