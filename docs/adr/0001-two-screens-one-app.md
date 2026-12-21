@@ -1,8 +1,10 @@
 # 0001 — The clock and the adoration feed are two screens of one app
 
-- **Status:** accepted, amended by ADR-0009 (screen model: three panes, the clock in the middle) and
-  ADR-0011 (the wings leave by a drag; the pill is gone) and ADR-0013 (the adoration screen on the
-  clock's left, the reading run on its right); provisional (the app always opens on the clock)
+- **Status:** accepted, amended by ADR-0009 (screen model: three panes, the clock in the middle),
+  ADR-0011 (the wings leave by a drag; the pill is gone), ADR-0013 (the adoration screen on the
+  clock's left, the reading run on its right) and ADR-0014 (the clock's date opens a day sheet; a
+  chosen day is session-only and the app opens on today's clock); provisional only on whether a
+  reading run left for the clock is remembered later the same day (open question 3)
 - **Date:** 2026-12-10
 
 ## Context
@@ -25,9 +27,10 @@ reachable in one direction only.
 
 One page, one horizontal track of three full-screen sections, the clock in the middle: the reading
 pane one drag rightwards, the adoration screen one drag leftwards. The readings' references sit under
-the clock, and a line opens its text on the pane (ADR-0009). The app opens on the clock and returns to
-it — directly, or from a reading held into a new day (ADR-0010) — and remembers only the dim level and
-the night step.
+the clock, and a line opens its text on the pane (ADR-0009). The app opens on today's clock and returns to
+it — directly, from a reading held into a new day (ADR-0010), or from a new-day foreground return
+(ADR-0014) — and remembers only the dim level, the night step and the one-time hint flag (ADR-0011). A
+chosen day and a reading run are never launch state (ADR-0014).
 
 ## Consequences
 
@@ -39,6 +42,6 @@ the night step.
   It is mounted on first visit and kept, so returning is instant.
 - Deep links to the adoration screen do not exist; the clock is always the entry point. If a launch
   into the feed is ever wanted, it becomes a URL fragment handled at startup.
-- Settings are a sheet over the clock, opened by a long press on the date (ADR-0003). It is not a
-  screen of the track: it is dismissed, never swiped to, and while it is open the pull-down dim does not
-  fight it.
+- Settings are a sheet over the clock, opened by a long press on the date (ADR-0003). A tap on the
+  date opens the day sheet instead (ADR-0014); both live in the same sheet host, outside the track. A
+  sheet is dismissed, never swiped to, and while it is open the pull-down dim does not fight it.

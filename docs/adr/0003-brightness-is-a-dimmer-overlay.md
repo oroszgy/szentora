@@ -1,6 +1,7 @@
 # 0003 — "Brightness" is a dimmer overlay, with a configurable night step
 
-- **Status:** accepted
+- **Status:** accepted, amended by ADR-0014 (the date tap opens the day sheet, is exempt from
+  double-tap pairing and has a 44 pt hit box; the date long press and double tap elsewhere stand)
 - **Date:** 2026-12-10
 
 ## Context
@@ -22,7 +23,8 @@ video on the adoration screen, and what counts as dark enough depends on the roo
 - The level is clamped to 0–0.92 and persisted in `localStorage` (`szentora.dim`), shared by the app's
   three panes: one level for the app, not one per screen.
 - **Double tap** on the clock toggles between full brightness and the **night step**. It stays the
-  clock's: the reading pane's light is its strip drag (ADR-0009).
+  clock's: the reading pane's light is its strip drag (ADR-0009). A tap on the date is exempt from
+  double-tap pairing and opens the day sheet instead (ADR-0014).
 - The **night step is a setting**, default **0.6**, adjustable from 0.2 to 0.92. Global, persisted in
   `localStorage` (`szentora.settings`), and it survives a reload.
 - The **0.92 ceiling is not a setting.** It exists so the screen is never fully black — a black screen
@@ -30,7 +32,8 @@ video on the adoration screen, and what counts as dark enough depends on the roo
 - **Settings have no screen of their own.** A long press (≈600 ms) on the date on the clock screen, or
   on the reading pane's strip (ADR-0009), opens one small sheet over the clock: the night-step slider,
   its current value and a `kész` button — nothing else. The sheet does not join the horizontal track
-  and does not add a gesture to either axis (ADR-0001).
+  and does not add a gesture to either axis (ADR-0001). A single tap on the date opens the separate
+  day sheet (ADR-0014); it shares the same sheet host and never joins the track.
 
 ## Consequences
 
@@ -45,7 +48,8 @@ video on the adoration screen, and what counts as dark enough depends on the roo
   scroll is least likely to begin, and dragging back undoes it. A drag that begins on the text is the
   browser's (ADR-0009).
 - A long press on the date is invisible: nothing announces the settings, and a prayer clock wants no
-  chrome competing with the time. The cost is discoverability, accepted deliberately.
+  chrome competing with the time. The date tap that opens the day sheet is invisible too (ADR-0014).
+  The cost is discoverability, accepted deliberately.
 - On WebKit a long press on text invites the selection callout, so the app needs
   `-webkit-touch-callout: none`. The long press cancels once movement crosses the 8 px press/drag
   threshold — a real dim drag — while sub-threshold finger jitter keeps the press alive, because a

@@ -8,7 +8,9 @@ feed.
 _Szentóra — szentóra, the holy hour of adoration._
 
 **Status: v1.** The clock, the readings and their text, the reading run, the back-swipe, dim, the
-night-step sheet, the adoration feed and the wake lock are built. What remains is the iPhone
+night-step sheet, the adoration feed and the wake lock are built. The away-day design — choosing
+another day from the clock's date — is recorded in
+[ADR-0014](docs/adr/0014-choosing-another-day.md) and is not built yet. What remains is the iPhone
 verification still owed in [`docs/open-questions.md`](docs/open-questions.md) §5.
 
 ## What it does
@@ -37,7 +39,8 @@ The clock never blanks: a failed fetch keeps the last known day and retries with
 Budapest midnight and when the app returns. Offline it opens with the last day it had, text included;
 with no day stored yet it waits for the first result rather than claiming the readings are missing. A
 reading run opened before midnight keeps the day it came from and names it with that day's own date
-(`· febr. 27.`) on every screen.
+(`· febr. 27.`) on every screen. The away-day design in ADR-0014 will format the clock's date line from
+the day key, retire the clock's own tail, and give the reading's date tail a year; it is not built yet.
 
 ## What is here
 
@@ -76,11 +79,13 @@ reading run opened before midnight keeps the day it came from and names it with 
 ## Data
 
 Daily readings come from [Napi Lelki Batyu](https://github.com/szentjozsefhackathon/napi-lelki-batyu):
-one JSON per day (`…/YYYY-MM-DD.json`, 10.7–61 KB measured, typically 14–22 KB, CORS open), generated
-through 2027-12-10. The app stores the normalised day with each reading's text (≈3.6 KB median, 14 KB
-at the largest) in its own order, the gospel first, so a reading opens offline. The upstream project
-has no licence file but documents this use for other liturgical apps; the app credits it in the
-settings sheet and here.
+one JSON per day (`…/YYYY-MM-DD.json`, 10.7–61 KB measured, typically 14–22 KB, CORS open), published
+for every day from 2025-01-01 through 2027-12-31 (1,095 contiguous days; outside that range a 404 HTML
+page). Whole calendar years are generated manually upstream and past days can be rewritten. The app
+stores today's normalised day with each reading's text (≈3.6 KB median, 14 KB at the largest) in its
+own order, the gospel first, so a reading opens offline; the away-day design in ADR-0014 keeps chosen
+days in session memory only. The upstream project has no licence file but documents this use for other
+liturgical apps; the app credits it in the settings sheet and here.
 
 ## Development
 

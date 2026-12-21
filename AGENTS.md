@@ -5,9 +5,10 @@ references on the clock, the full text one tap away — and one swipe from the E
 Hungarian UI, iPhone-first, GitHub Pages.
 
 **v1 is built.** The clock paints the time, the Budapest day's readings, the reading run with their
-text, dim, the night-step sheet, the adoration feed and the wake lock. The decisions live in
-`docs/adr/`; the few still open are in `docs/open-questions.md` — check before hardening one of them
-into "the way it is".
+text, dim, the night-step sheet, the adoration feed and the wake lock. The away-day design — choosing
+another day from the clock's date — is recorded in ADR-0014 and is not built yet. The decisions live
+in `docs/adr/`; the few still open are in `docs/open-questions.md` — check before hardening one of
+them into "the way it is".
 
 ## Where the truth lives
 
@@ -25,7 +26,10 @@ into "the way it is".
   typical day 14–22 KB. The normalised day the app stores is
   `{ key, penance, readings: [{ kind, ref, texts }] }`: ≈3.6 KB median, ≈14 KB at the largest day
   (2027-03-15, the Susanna reading).
-- Day files exist through 2027-12-10 and are regenerated upstream; beyond that they 404.
+- Day files exist for every day from 2025-01-01 through 2027-12-31 (1,095 contiguous files, all live
+  200); outside that range upstream returns a 404 HTML page. Whole calendar years are generated
+  manually upstream and past days are rewritten retroactively. Findings: branch
+  `research/upstream-day-coverage` (`docs/research/2026-12-21-upstream-day-coverage.md`).
 - A day carries `date.ISO` and `celebration[]`; each celebration has `title`, `name`, `colorText`
   (Hungarian colour word) and `parts[]`.
 - Only `parts[]` whose `short_title` is `olvasmány | szentlecke | zsoltár | alleluja | evangélium`
@@ -94,8 +98,8 @@ way `src/lib/time.ts` was added: test first, then wire it in `src/app.ts`.
 
 - The skills in `.agents/skills/` come from `mattpocock/skills`; `npx skills update` refreshes them.
 - Run `/grill-with-docs` before a non-trivial change: it aligns on the change and records decisions as
-  ADRs (the reading pane's shape in ADR-0009, its day in ADR-0010, its run in ADR-0013). Use `/tdd` for
-  anything that belongs in `src/lib/`.
+  ADRs (the reading pane's shape in ADR-0009, its day in ADR-0010, its run in ADR-0013, choosing
+  another day in ADR-0014). Use `/tdd` for anything that belongs in `src/lib/`.
 - Deploy is a push to `main`; the workflow runs `npm run check` first, so a red check never ships.
 
 ## Verify on the device, not only in the browser

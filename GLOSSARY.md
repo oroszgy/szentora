@@ -8,8 +8,14 @@ Mass's **references**.
 **Wing** — one of the two sides beside the **Clock**: the **Reading run** on its right, the adoration
 screen on its left.
 
-**Day** — the liturgical day the clock shows: the celebrations of one Europe/Budapest date, the one
-Mass whose readings are shown, and the day's penance level.
+**Day** — the liturgical day the clock shows — today or a chosen day: the celebrations of one
+Europe/Budapest date, the one Mass whose readings are shown, and the day's penance level.
+
+**Today** — the current Europe/Budapest date; the day the app opens on.
+
+**Chosen day** — a day other than today deliberately selected on the clock. It lives while the app
+stays open, survives midnight, and gives way to today on a relaunch or a new-day foreground return.
+It is not a stale day.
 
 **Day key** — the ISO date (`YYYY-MM-DD`) of a day in Europe/Budapest. It is the identity by which the
 clock's day and a reading's day are named.
@@ -28,15 +34,19 @@ reading. One reading can carry more than one text when two parts share its kind 
 the gospel first. A leftward drag from the clock opens it at the gospel and each further leftward drag
 moves one screen forward; a rightward drag steps back, and from the gospel it reaches the clock.
 
-**Reading screen** — one screen of a **Reading run**: a reading's full text, with its kind and citation
-in the header.
+**Reading screen** — one screen of a **Reading run**: a reading's full text, with its kind and
+citation in the header, plus a **Date tail** when its day is not today.
 
 **Held run** — the day key, the day's readings in the app's order, and the screen the reader is on,
 captured when the run opened. The run keeps them for as long as it is open, and they belong to that day
-even after the clock has moved on.
+even after today has moved on.
 
-**Stale day** — a day painted on a screen that is no longer the Budapest date. It is named by its own
-date, never as "yesterday" and never as a network state.
+**Stale day** — today's own day still painted on a screen after the Budapest date has moved on or the
+new day failed to land; never a correctly fetched new day and never a chosen day. It is named by its
+own date, never as "yesterday" and never as a network state.
+
+**Date tail** — the `· 2025. dec. 25.` suffix on a **Reading screen** whose day is not today, derived
+from the day key alone; it names the reading's day whether it is a chosen day or a stale held day.
 
 **Kind** — which of the five parts a reading is. The order the liturgy reads them in is
 olvasmány/szentlecke, zsoltár, alleluja, evangélium. The app's own order is that order reversed:

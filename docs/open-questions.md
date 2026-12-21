@@ -12,10 +12,12 @@ the adoration, given the Mass feed would also open silent?
 
 ## 3. Launch state
 
-Decided: the app opens on the clock, and a foreground return into a new day lands there too; it
-remembers the dim level and the night step, not the screen. **Question:** may a reading run ever be the
-launch state, and once the run has been left, should the app remember it — the screen it was on, or
-only the day — across a relaunch or a return later the same day? Closing the run on every switch is a
+Decided (ADR-0001, ADR-0010, ADR-0014): the app opens on today's Budapest clock; a foreground return
+into a new day lands there too and drops any chosen day or held reading; a same-day return leaves the
+reader where they were. A reading run is never the launch state, and a chosen day and a run never
+survive a relaunch; the app remembers the dim level, the night step and the one-time hint flag, not
+the screen. **Question:** once the run has been left for the clock, should a later same-day return to
+the reading remember the screen and scroll, or only the day? Closing the run on every switch is a
 gesture against the reader; remembering it is state the app does not keep.
 
 ## 4. Name
@@ -33,6 +35,12 @@ Nothing on the iPhone has been tested yet. Before v1 is called done:
 - Safe-area layout with `black-translucent`, including the notch and the home indicator — the feed now
   runs under both.
 - The pull-down dim on real touch, and the long press on the date that opens the settings sheet.
+- The date tap (ADR-0014): a single tap opens the day sheet without delaying the clock, a double tap
+  elsewhere still toggles the night step, a 600 ms still press on the date still opens the settings
+  sheet, and the 44 pt hit box around the date feels comfortable at 0.6 and 0.92.
+- The day sheet (ADR-0014): the calendar grid's 44 px cells, month arrows, prev/next stepping and
+  `ma` link work in standalone mode and above the dim layer; safe-area layout holds; VoiceOver and
+  Switch Control can reach the sheet controls (the date tap itself has no visible cue).
 - The default night step of 0.6 in a dark room, and the 0.92 ceiling against it.
 - The reading at 18 px on a real screen: the Garamond subset, the swap from the serif fallback, the
   ~47-character measure and the paragraph indent.
@@ -93,15 +101,31 @@ read as one page?
 
 ## Resolved
 
-**Midnight and missing data — a stale day is named by its own date** (2026-12-11, ADR-0010). A screen's
-day is stale exactly when its key is not the current Europe/Budapest date. The clock's date line and the
-reading pane's header then carry that day's own short date (`· febr. 27.`), derived from the key and
-never from a failed fetch, so the marker appears within one tick of midnight and goes when the day
-lands. `tegnap` was rejected — false after a second failed midnight, and permanent after 2027-12-10 —
-and so was a sentence about being offline, which is a claim about the network rather than about the
-text. The pane holds the day it was opened on; a foreground return into a new day settles on the clock;
-a return inside the same day leaves the pane where it was. The refetch and retry policy itself is
-unchanged (ADR-0002).
+**Choosing another day — a session-only chosen day in a dark calendar sheet** (2026-12-21, ADR-0014).
+Decided from the prototype on branch `prototype/away-day` (variant B · Naptárlap, revised to keep the
+clock simple): a single tap on the clock's date opens a dark app-owned calendar sheet with month
+arrows, 44 px day cells, previous/next stepping and a `ma` link; the clock shows the chosen day's whole
+day — date, penance, references and reading run — with no extra controls or markers, while the live
+time and adoration feed are unaffected. A chosen day survives midnight while the app is open and gives
+way to today on a relaunch or a new-day foreground return. The date line is formatted from the day key
+(clock stale tail retired); reading screens carry a year-bearing date tail for any non-today day;
+`stale` narrows to today's own day painted past midnight or a failed fetch, never a chosen day.
+Fetching is on demand for chosen days with only today stored, bounded to upstream's 2025-01-01 through
+2027-12-31 range, with day-neutral unavailable copy. Resolves the launch-state half of question 3; the
+rest of its memory question stays open.
+
+**Midnight and missing data — a stale day is named by its own date** (2026-12-11, ADR-0010; amended
+2026-12-21 by ADR-0014). A screen's day was stale when its key was not the current Europe/Budapest
+date; the clock's date line and the reading pane's header then carried that day's own short date
+(`· febr. 27.`), derived from the key and never from a failed fetch, so the marker appeared within one
+tick of midnight and went when the day landed. `tegnap` was rejected — false after a second failed
+midnight, and permanent after 2027-12-31 — and so was a sentence about being offline, which is a claim
+about the network rather than about the text. The pane holds the day it was opened on; a foreground
+return into a new day settles on the clock; a return inside the same day leaves the pane where it was.
+The refetch and retry policy itself was unchanged (ADR-0002) until ADR-0014 extended it for chosen
+days. ADR-0014 now formats the clock's date line from the day key and retires its tail, gives the
+reading's date tail a year for any non-today day, and excludes a deliberately chosen day from
+staleness.
 
 **Adoration geometry — the feed takes the whole screen** (2026-12-10, ADR-0005). Decided from the
 prototype on branch `prototype/adoration-layout`: variant D, the full-bleed feed with the clock laid

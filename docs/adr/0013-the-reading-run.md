@@ -2,7 +2,9 @@
 
 - **Status:** accepted, amends ADR-0001 (the row's order), ADR-0009 (one pane becomes one screen per
   reading), ADR-0010 (the pane holds the whole run), ADR-0011 (a wing may now commit to a neighbour
-  inside the wing) and ADR-0012 (its "a wing can only ever commit to the clock")
+  inside the wing) and ADR-0012 (its "a wing can only ever commit to the clock"); amended by ADR-0014
+  (a chosen day's run is held like any day's; a new-day foreground return lands on today's clock and
+  drops the chosen day and run)
 - **Date:** 2026-12-13
 - **Decided by:** the user, on "can we make more screens for readings … and reverse the readings list,
   so it starts with the gospel"
@@ -67,8 +69,9 @@ a reader walking back through the Mass expects.
 - **The run is the unit, not the reading.** It holds `{ dayKey, readings, index }`, captured from the
   day the clock was painting when it opened. A step changes the index and nothing else, so a midnight
   or a failed refetch never re-keys the text, re-renders a screen or resets a scroll (ADR-0010). A
-  foreground return into a new day lands on the clock; a return inside the day leaves the run where it
-  was. Reaching the clock drops the run and its scroll, as the single pane's did (ADR-0011).
+  foreground return into a new day lands on today's clock and drops the chosen day and the held run
+  (ADR-0010, ADR-0014); a return inside the day leaves the run where it was, including a chosen day's
+  run. Reaching the clock drops the run and its scroll, as the single pane's did (ADR-0011).
 - **Each screen is its own strip and its own native scroller.** The strip keeps ADR-0009's grammar
   unchanged — the 60%-of-viewport dim drag, the 0.92 clamp, the 600 ms press that opens the sheet —
   and the body keeps `touch-action: pan-y`, so vertical movement stays the page's and the horizontal

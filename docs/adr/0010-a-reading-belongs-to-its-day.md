@@ -1,7 +1,17 @@
 # 0010 — A reading belongs to its day
 
-- **Status:** accepted, amended by ADR-0013 (the pane holds the whole run, not one reading)
+- **Status:** accepted, amended by ADR-0013 (the pane holds the whole run, not one reading) and
+  ADR-0014 (chosen days: date line from the day key, clock stale tail retired, reading date tail with
+  year, staleness narrowed, chosen-day lifecycle)
 - **Date:** 2026-12-11
+
+> **Amended by ADR-0014 (2026-12-21):** the clock's date line is always the shown day's full
+> Hungarian date formatted from its Budapest day key, and its `· short date` tail is retired; a
+> reading screen's date tail carries the year (`· 2025. dec. 25.`) and names any non-today day,
+> whether a stale held reading or a deliberately chosen day; a stale day is today's own day still
+> painted after the Budapest date moved on or the new day failed to land, never a chosen day; a
+> chosen day is session-only and a new-day foreground return lands on today's clock, dropping the
+> chosen day and held reading. The rules below stand where they do not conflict.
 
 ## Context
 
@@ -56,7 +66,7 @@ only kind and ref, so an offline relaunch could paint the references and open no
 
 - A reader who stays through midnight is not interrupted; a reader who comes back to the app is. Both
   end on a screen that says which day it is showing.
-- Two failed midnights are ordinary on a phone left offline, and after 2027-12-10 no new day ever
+- Two failed midnights are ordinary on a phone left offline, and after 2027-12-31 no new day ever
   lands, so the tail becomes the clock's first permanent piece of chrome. That is what a clock that
   cannot refresh ought to say.
 - The clock's date line can wrap on a 390 pt phone (`2027. február 28., vasárnap · febr. 27.`); the
@@ -80,7 +90,7 @@ only kind and ref, so an offline relaunch could paint the references and open no
 - **Close the pane at midnight.** The one interruption the app would impose on a reader, and
   inconsistent with the clock painting its old day through a failure.
 - **Stay silent.** The pane has no date, so silence is the screen claiming today.
-- **`tegnap`.** False after a second failed midnight, and permanent after 2027-12-10.
+- **`tegnap`.** False after a second failed midnight, and permanent after 2027-12-31.
 - **A line saying the text is unavailable.** A sentence of chrome on a screen that is the text, and
   still a claim about the network rather than about the text.
 - **Session-deep text only.** "A reading works offline the way the clock does" would then hold only
