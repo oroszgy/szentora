@@ -12,6 +12,7 @@ import {
   hitBoxContains,
   hold,
   initialGestureState,
+  isLongPressSurface,
   move,
   up,
   type GestureIntent,
@@ -60,7 +61,7 @@ describe("the constants", () => {
 });
 
 describe("the date hit box", () => {
-  it("expands a small date box to at least 44 by 44, centred on the text", () => {
+  it("expands a small date box toward 44 by 44, centred on the text when unconstrained", () => {
     const box = dateHitBox({ left: 100, top: 200, right: 220, bottom: 218 });
     expect(DATE_HIT_MIN_PX).toBe(44);
     expect(box.left).toBeCloseTo(160 - 60);
@@ -70,17 +71,52 @@ describe("the date hit box", () => {
     expect(box.bottom - box.top).toBeGreaterThanOrEqual(44);
   });
 
-  it("keeps a wrapped multi-line date's taller box as it is", () => {
-    const box = dateHitBox({ left: 20, top: 100, right: 380, bottom: 150 });
+  it("clamps the expanded box to the gap between the time above and the line below", () => {
+    const box = dateHitBox(
+      { left: 100, top: 200, right: 220, bottom: 218 },
+      { aboveBottom: 190, belowTop: 230 },
+    );
+    expect(box).toEqual({ left: 100, top: 190, right: 220, bottom: 230 });
+  });
+
+  it("fills a gap shorter than 44 pt without touching the neighbours", () => {
+    // A date only 18 pt tall with 5 pt gaps above and below leaves 28 pt.
+    const box = dateHitBox(
+      { left: 100, top: 200, right: 220, bottom: 218 },
+      { aboveBottom: 195, belowTop: 223 },
+    );
+    expect(box).toEqual({ left: 100, top: 195, right: 220, bottom: 223 });
+    expect(box.top).toBeGreaterThanOrEqual(195);
+    expect(box.bottom).toBeLessThanOrEqual(223);
+  });
+
+  it("keeps a wrapped multi-line date's taller box as it is when the neighbours allow", () => {
+    const box = dateHitBox(
+      { left: 20, top: 100, right: 380, bottom: 150 },
+      { aboveBottom: 80, belowTop: 170 },
+    );
     expect(box).toEqual({ left: 20, top: 100, right: 380, bottom: 150 });
   });
 
-  it("contains points inside the expanded box and rejects points outside", () => {
-    const box = dateHitBox({ left: 100, top: 200, right: 140, bottom: 210 });
+  it("contains points inside the clamped box and rejects points in the neighbours", () => {
+    const box = dateHitBox(
+      { left: 100, top: 200, right: 140, bottom: 210 },
+      { aboveBottom: 195, belowTop: 215 },
+    );
     expect(hitBoxContains(box, 120, 205)).toBe(true);
     expect(hitBoxContains(box, 120, box.top)).toBe(true);
     expect(hitBoxContains(box, 120, box.top - 1)).toBe(false);
     expect(hitBoxContains(box, 120, box.bottom + 1)).toBe(false);
+  });
+});
+
+describe("the long-press surface", () => {
+  it("is the date and the strip, never the clock, body or band", () => {
+    expect(isLongPressSurface("date")).toBe(true);
+    expect(isLongPressSurface("strip")).toBe(true);
+    expect(isLongPressSurface("clock")).toBe(false);
+    expect(isLongPressSurface("body")).toBe(false);
+    expect(isLongPressSurface("band")).toBe(false);
   });
 });
 

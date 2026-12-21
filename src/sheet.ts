@@ -18,23 +18,23 @@ import {
   clampNightStep,
   formatNightStep,
 } from "./lib/settings";
+import type { DayKey } from "./lib/time";
 
 export type SheetOptions = {
   /** The picked value, already clamped to the slider's range. */
   onNightStep: (nightStep: number) => void;
   /** A grid day or the previous/next row picked a day to show. */
-  onSelectDay: (dayKey: string) => void;
+  onSelectDay: (dayKey: DayKey) => void;
   /** The lowercase `ma` link returned to today. */
   onGoToday: () => void;
 };
 
 export type Sheet = {
   open(nightStep: number): void;
-  openDay(shownKey: string, todayKey: string): void;
-  /** Refresh the open day sheet when the shown day or Budapest today changes. */
-  syncDay(shownKey: string, todayKey: string): void;
+  openDay(shownKey: DayKey, todayKey: DayKey, chosenKey: DayKey | null): void;
+  /** Refresh the open day sheet when the shown day, chosen day or Budapest today changes. */
+  syncDay(shownKey: DayKey, todayKey: DayKey, chosenKey: DayKey | null): void;
   isOpen(): boolean;
-  isDayOpen(): boolean;
 };
 
 type OpenSheet = "night" | "day" | null;
@@ -102,9 +102,10 @@ export function mountSheet(host: HTMLElement, options: SheetOptions): Sheet {
   dayBackdrop.append(dayPanel);
 
   let openSheet: OpenSheet = null;
-  let dayShownKey = "";
-  let dayTodayKey = "";
-  let dayMonthKey = "";
+  let shownDayKey = "";
+  let todayDayKey = "";
+  let chosenDayKey: DayKey | null = null;
+  let viewedMonthKey = "";
 
   const syncHost = (): void => {
     host.style.pointerEvents = openSheet === null ? "none" : "auto";
@@ -131,9 +132,34 @@ export function mountSheet(host: HTMLElement, options: SheetOptions): Sheet {
     value.textContent = formatNightStep(clamped);
   };
 
+  type CalendarButtonOptions = {
+    className: string;
+    text: string;
+    disabled: boolean;
+    onClick: () => void;
+    ariaLabel?: string;
+  };
+
+  const makeCalendarButton = ({
+    className,
+    text,
+    disabled,
+    onClick,
+    ariaLabel,
+  }: CalendarButtonOptions): HTMLButtonElement => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.textContent = text;
+    if (ariaLabel !== undefined) button.setAttribute("aria-label", ariaLabel);
+    button.disabled = disabled;
+    button.addEventListener("click", onClick);
+    return button;
+  };
+
   const renderDaySheet = (): void => {
-    const view = buildCalendarView(dayMonthKey, dayShownKey, dayTodayKey);
-    dayMonthKey = view.month.monthKey;
+    const view = buildCalendarView(viewedMonthKey, shownDayKey, todayDayKey, chosenDayKey);
+    viewedMonthKey = view.month.monthKey;
 
     const head = document.createElement("div");
     head.className = "calendar-sheet-head";
@@ -142,48 +168,48 @@ export function mountSheet(host: HTMLElement, options: SheetOptions): Sheet {
     heading.className = "sheet-label";
     heading.textContent = "dátum";
 
-    const todayButton = document.createElement("button");
-    todayButton.type = "button";
-    todayButton.className = "calendar-today";
-    todayButton.textContent = "ma";
-    todayButton.disabled = !view.canGoToday;
-    todayButton.addEventListener("click", () => {
-      options.onGoToday();
-      closeDay();
+    const todayButton = makeCalendarButton({
+      className: "calendar-today",
+      text: "ma",
+      disabled: !view.canGoToday,
+      onClick: () => {
+        closeDay();
+        options.onGoToday();
+      },
     });
     head.append(heading, todayButton);
 
     const monthHead = document.createElement("div");
     monthHead.className = "calendar-head";
 
-    const prevMonth = document.createElement("button");
-    prevMonth.type = "button";
-    prevMonth.className = "calendar-month-nav";
-    prevMonth.textContent = "‹";
-    prevMonth.setAttribute("aria-label", "Előző hónap");
-    prevMonth.disabled = !view.month.canPrevMonth;
-    prevMonth.addEventListener("click", () => {
-      const next = moveMonth(dayMonthKey, -1);
-      if (next === null) return;
-      dayMonthKey = next;
-      renderDaySheet();
+    const prevMonth = makeCalendarButton({
+      className: "calendar-month-nav",
+      text: "‹",
+      ariaLabel: "Előző hónap",
+      disabled: !view.month.canPrevMonth,
+      onClick: () => {
+        const next = moveMonth(viewedMonthKey, -1);
+        if (next === null) return;
+        viewedMonthKey = next;
+        renderDaySheet();
+      },
     });
 
     const title = document.createElement("div");
     title.className = "calendar-title";
     title.textContent = view.month.title;
 
-    const nextMonth = document.createElement("button");
-    nextMonth.type = "button";
-    nextMonth.className = "calendar-month-nav";
-    nextMonth.textContent = "›";
-    nextMonth.setAttribute("aria-label", "Következő hónap");
-    nextMonth.disabled = !view.month.canNextMonth;
-    nextMonth.addEventListener("click", () => {
-      const next = moveMonth(dayMonthKey, 1);
-      if (next === null) return;
-      dayMonthKey = next;
-      renderDaySheet();
+    const nextMonth = makeCalendarButton({
+      className: "calendar-month-nav",
+      text: "›",
+      ariaLabel: "Következő hónap",
+      disabled: !view.month.canNextMonth,
+      onClick: () => {
+        const next = moveMonth(viewedMonthKey, 1);
+        if (next === null) return;
+        viewedMonthKey = next;
+        renderDaySheet();
+      },
     });
 
     monthHead.append(prevMonth, title, nextMonth);
@@ -231,32 +257,26 @@ export function mountSheet(host: HTMLElement, options: SheetOptions): Sheet {
     const stepRow = document.createElement("div");
     stepRow.className = "calendar-step-row";
 
-    const prevDay = document.createElement("button");
-    prevDay.type = "button";
-    prevDay.className = "calendar-step";
-    prevDay.textContent = "← előző nap";
-    prevDay.disabled = !view.canStepPrev;
-    prevDay.addEventListener("click", () => {
-      const next = view.prevDayKey;
+    const stepDay = (next: DayKey | null): void => {
       if (next === null) return;
-      dayShownKey = next;
-      dayMonthKey = monthKeyOf(next);
+      shownDayKey = next;
+      viewedMonthKey = monthKeyOf(next);
       options.onSelectDay(next);
       renderDaySheet();
+    };
+
+    const prevDay = makeCalendarButton({
+      className: "calendar-step",
+      text: "← előző nap",
+      disabled: !view.canStepPrev,
+      onClick: () => stepDay(view.prevDayKey),
     });
 
-    const nextDay = document.createElement("button");
-    nextDay.type = "button";
-    nextDay.className = "calendar-step";
-    nextDay.textContent = "következő nap →";
-    nextDay.disabled = !view.canStepNext;
-    nextDay.addEventListener("click", () => {
-      const next = view.nextDayKey;
-      if (next === null) return;
-      dayShownKey = next;
-      dayMonthKey = monthKeyOf(next);
-      options.onSelectDay(next);
-      renderDaySheet();
+    const nextDay = makeCalendarButton({
+      className: "calendar-step",
+      text: "következő nap →",
+      disabled: !view.canStepNext,
+      onClick: () => stepDay(view.nextDayKey),
     });
 
     stepRow.append(prevDay, nextDay);
@@ -303,30 +323,30 @@ export function mountSheet(host: HTMLElement, options: SheetOptions): Sheet {
       syncHost();
       slider.focus({ preventScroll: true });
     },
-    openDay(shownKey: string, todayKey: string): void {
+    openDay(shownKey: DayKey, todayKey: DayKey, chosenKey: DayKey | null): void {
       if (openSheet === "night") closeNight();
-      dayShownKey = shownKey;
-      dayTodayKey = todayKey;
-      dayMonthKey = monthKeyOf(shownKey);
+      shownDayKey = shownKey;
+      todayDayKey = todayKey;
+      chosenDayKey = chosenKey;
+      viewedMonthKey = monthKeyOf(shownKey);
       renderDaySheet();
       openSheet = "day";
       dayBackdrop.hidden = false;
       syncHost();
     },
-    syncDay(shownKey: string, todayKey: string): void {
+    syncDay(shownKey: DayKey, todayKey: DayKey, chosenKey: DayKey | null): void {
       if (openSheet !== "day") return;
-      const shownChanged = shownKey !== dayShownKey;
-      if (!shownChanged && todayKey === dayTodayKey) return;
-      dayShownKey = shownKey;
-      dayTodayKey = todayKey;
-      if (shownChanged) dayMonthKey = monthKeyOf(shownKey);
+      const shownChanged = shownKey !== shownDayKey;
+      const chosenChanged = chosenKey !== chosenDayKey;
+      if (!shownChanged && !chosenChanged && todayKey === todayDayKey) return;
+      shownDayKey = shownKey;
+      todayDayKey = todayKey;
+      chosenDayKey = chosenKey;
+      if (shownChanged) viewedMonthKey = monthKeyOf(shownKey);
       renderDaySheet();
     },
     isOpen(): boolean {
       return openSheet !== null;
-    },
-    isDayOpen(): boolean {
-      return openSheet === "day";
     },
   };
 }

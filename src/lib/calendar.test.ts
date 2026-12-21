@@ -46,7 +46,7 @@ describe("the Monday-first Hungarian month grid", () => {
     expect(view.month.cells[0]).toMatchObject({ key: "2026-06-01", day: 1 });
   });
 
-  it("marks the selected day, today and disabled out-of-range days", () => {
+  it("marks each day separately as selected and as today", () => {
     const view = buildCalendarView("2026-12", "2026-12-25", TODAY);
     const selected = view.month.cells.find((cell) => cell?.key === "2026-12-25");
     const today = view.month.cells.find((cell) => cell?.key === TODAY);
@@ -55,6 +55,12 @@ describe("the Monday-first Hungarian month grid", () => {
     expect(selected).toMatchObject({ selected: true, today: false, disabled: false });
     expect(today).toMatchObject({ selected: false, today: true, disabled: false });
     expect(other).toMatchObject({ selected: false, today: false, disabled: false });
+  });
+
+  it("marks today as both selected and today when the clock is on today", () => {
+    const view = buildCalendarView("2026-12", TODAY, TODAY, null);
+    const today = view.month.cells.find((cell) => cell?.key === TODAY);
+    expect(today).toMatchObject({ selected: true, today: true, disabled: false });
   });
 
   it("gives every day cell the full Hungarian date as its accessible label", () => {
@@ -126,9 +132,17 @@ describe("day stepping", () => {
 });
 
 describe("the `ma` link", () => {
-  it("is enabled for a chosen day and disabled when the shown day is today", () => {
-    expect(buildCalendarView("2026-12", "2026-12-25", TODAY).canGoToday).toBe(true);
-    expect(buildCalendarView("2026-12", TODAY, TODAY).canGoToday).toBe(false);
+  it("is enabled only for a chosen day other than today", () => {
+    expect(buildCalendarView("2026-12", "2026-12-25", TODAY, "2026-12-25").canGoToday).toBe(true);
+    expect(buildCalendarView("2026-12", TODAY, TODAY, TODAY).canGoToday).toBe(false);
+    expect(buildCalendarView("2026-12", TODAY, TODAY, null).canGoToday).toBe(false);
+  });
+
+  it("is disabled when a failed midnight leaves a stale today painted with no chosen day", () => {
+    const staleToday = "2026-12-20";
+    const newToday = "2026-12-21";
+    const view = buildCalendarView("2026-12", staleToday, newToday, null);
+    expect(view.canGoToday).toBe(false);
   });
 });
 

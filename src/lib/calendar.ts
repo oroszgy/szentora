@@ -1,4 +1,4 @@
-import { formatHungarianDate } from "./time";
+import { formatHungarianDate, parseDayKey, type DayKey } from "./time";
 
 /**
  * Upstream's published day files, 2025-01-01 through 2027-12-31 inclusive
@@ -39,15 +39,13 @@ export type CalendarView = {
   shownKey: string;
   todayKey: string;
   month: CalendarMonthView;
-  /** The lowercase `ma` link is enabled only when the shown day is not today. */
+  /** The lowercase `ma` link is enabled only when a chosen day other than today is shown. */
   canGoToday: boolean;
   canStepPrev: boolean;
   canStepNext: boolean;
   prevDayKey: string | null;
   nextDayKey: string | null;
 };
-
-type ParsedDay = { year: number; month: number; day: number };
 
 const monthTitle = new Intl.DateTimeFormat("hu-HU", {
   timeZone: "UTC",
@@ -59,24 +57,7 @@ function pad(value: number, length: number): string {
   return String(value).padStart(length, "0");
 }
 
-function parseDayKey(key: string): ParsedDay | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
-  if (match === null) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(Date.UTC(year, month - 1, day, 12));
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return null;
-  }
-  return { year, month, day };
-}
-
-function keyOf(year: number, month: number, day: number): string {
+function keyOf(year: number, month: number, day: number): DayKey {
   return `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
 }
 
@@ -94,19 +75,19 @@ function parseMonthKey(monthKey: string): { year: number; month: number } | null
 }
 
 /** Whether a day key is one of upstream's published days (ADR-0014). */
-export function isInPublishedRange(key: string): boolean {
+export function isInPublishedRange(key: DayKey): boolean {
   if (parseDayKey(key) === null) return false;
   return key >= PUBLISHED_RANGE.first && key <= PUBLISHED_RANGE.last;
 }
 
 /** The calendar month (`YYYY-MM`) a day key belongs to. */
-export function monthKeyOf(dayKey: string): string {
+export function monthKeyOf(dayKey: DayKey): string {
   const parsed = parseDayKey(dayKey);
   return parsed === null ? "" : monthKeyOfParts(parsed.year, parsed.month);
 }
 
 /** The day key `delta` calendar days from `dayKey`; malformed input returns itself. */
-export function addDays(dayKey: string, delta: number): string {
+export function addDays(dayKey: DayKey, delta: number): DayKey {
   const parsed = parseDayKey(dayKey);
   if (parsed === null) return dayKey;
   const date = new Date(Date.UTC(parsed.year, parsed.month - 1, parsed.day + delta, 12));
@@ -114,7 +95,7 @@ export function addDays(dayKey: string, delta: number): string {
 }
 
 /** Step one day within the published range, or null at an edge. */
-export function stepDay(dayKey: string, delta: -1 | 1): string | null {
+export function stepDay(dayKey: DayKey, delta: -1 | 1): DayKey | null {
   if (parseDayKey(dayKey) === null) return null;
   const next = addDays(dayKey, delta);
   return isInPublishedRange(next) ? next : null;
@@ -134,12 +115,15 @@ export function moveMonth(monthKey: string, delta: -1 | 1): string | null {
 /**
  * Build the Monday-first Hungarian calendar view model for one shown day and
  * calendar month. Pure: no DOM, no clock; the shell passes the month it wants
- * to view (the shown day's month when the sheet opens or the day steps).
+ * to view (the shown day's month when the sheet opens or the day steps) and
+ * the chosen-day key, because `ma` is about leaving a chosen day even when a
+ * failed midnight leaves an older today painted.
  */
 export function buildCalendarView(
   monthKey: string,
-  shownKey: string,
-  todayKey: string,
+  shownKey: DayKey,
+  todayKey: DayKey,
+  chosenKey: DayKey | null = null,
 ): CalendarView {
   const parsedMonth =
     parseMonthKey(monthKey) ??
@@ -183,7 +167,7 @@ export function buildCalendarView(
       canPrevMonth: moveMonth(canonicalMonth, -1) !== null,
       canNextMonth: moveMonth(canonicalMonth, 1) !== null,
     },
-    canGoToday: shownKey !== todayKey,
+    canGoToday: chosenKey !== null && chosenKey !== todayKey,
     canStepPrev: prevDayKey !== null,
     canStepNext: nextDayKey !== null,
     prevDayKey,
