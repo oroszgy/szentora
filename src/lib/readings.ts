@@ -308,7 +308,18 @@ export type DayState = {
 
 export type DayEvent =
   | { type: "tick"; key: string; now: number }
-  | { type: "visible"; key: string; now: number }
+  | {
+      type: "visible";
+      key: string;
+      now: number;
+      /**
+       * The Budapest day the app had last observed while in front. When a
+       * hidden timer already advanced `state.key`, `key !== state.key` no longer
+       * tells a new-day entry from a same-day return; the shell passes the
+       * observed key so the choice is still made on the observed Budapest day.
+       */
+      observedKey?: string;
+    }
   | { type: "choose"; key: string; now: number }
   | { type: "loaded"; day: Day; now: number; source?: DaySource }
   | { type: "failed"; now: number; key: string; source?: DaySource };
@@ -410,6 +421,20 @@ function chosenRetryDue(chosen: ChosenDayState, now: number): boolean {
 }
 
 /**
+ * When midnight makes the chosen day today, it is simply today (ADR-0014):
+ * the chosen state collapses, a loaded chosen day becomes today's painted day
+ * so the clock stays on it while today's own midnight fetch runs, and a chosen
+ * day that had not loaded leaves today's previous day painted until the new
+ * day lands (ADR-0002).
+ */
+function collapseChosenIntoToday(state: DayState, dayKey: string): DayState {
+  const chosen = chosenOf(state);
+  if (chosen.key === null || chosen.key !== dayKey) return state;
+  const shown = chosen.status === "loaded" && chosen.day !== null ? chosen.day : state.shown;
+  return { ...state, shown, chosen: IDLE_CHOSEN };
+}
+
+/**
  * Decides, for one event, whether the shell must fetch today's day and/or the
  * chosen day. A day is attempted at most once until an event says otherwise, so
  * an in-flight request is not duplicated by the next clock tick. Today's own
@@ -446,8 +471,10 @@ export function nextDayState(state: DayState, event: DayEvent): DayTransition {
         }
       }
 
-      if (chosenRetryDue(chosen, event.now)) {
-        next = { ...next, chosen: { ...chosen, lastAttemptAt: event.now } };
+      next = collapseChosenIntoToday(next, event.key);
+      const activeChosen = chosenOf(next);
+      if (chosenRetryDue(activeChosen, event.now)) {
+        next = { ...next, chosen: { ...activeChosen, lastAttemptAt: event.now } };
         fetchChosen = true;
       }
 
@@ -455,13 +482,20 @@ export function nextDayState(state: DayState, event: DayEvent): DayTransition {
     }
 
     case "visible": {
-      const sameDay = event.key === state.key;
+      // A return into a new Budapest day is an entry; compare the day last
+      // observed while in front when the shell supplies it, else state.key.
+      const entersNewDay =
+        event.observedKey !== undefined ? event.key !== event.observedKey : event.key !== state.key;
+      const sameDay = !entersNewDay;
       let next: DayState = {
         ...state,
         key: event.key,
         attemptedKey: event.key,
         lastAttemptAt: event.now,
         failed: sameDay ? state.failed : false,
+        // Any chosen day is dropped and never painted or refetched as the
+        // shown day on a new-day return (ADR-0014).
+        chosen: sameDay ? state.chosen : IDLE_CHOSEN,
       };
       let fetchChosen = false;
       // A failed chosen day retries immediately on a same-day foreground return.
