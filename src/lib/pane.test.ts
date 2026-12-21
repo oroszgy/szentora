@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { currentReading, hasDateTail, isStaleDay, type HeldRun } from "./pane";
+import {
+  currentReading,
+  foregroundEntersNewDay,
+  hasDateTail,
+  isStaleDay,
+  type HeldRun,
+} from "./pane";
 import type { Reading } from "./readings";
 
 const GOSPEL: Reading = { kind: "evangélium", ref: "Mt 11,16-19", texts: ["A szöveg."] };
@@ -42,6 +48,25 @@ describe("hasDateTail", () => {
     expect(hasDateTail("2026-12-09", now)).toBe(true);
     expect(hasDateTail("2026-12-25", now)).toBe(true);
     expect(hasDateTail("2026-12-10", now)).toBe(false);
+  });
+});
+
+describe("foregroundEntersNewDay", () => {
+  it("is false on a same-day return, even when a chosen day's run is open", () => {
+    expect(foregroundEntersNewDay("2026-12-10", new Date("2026-12-10T10:00:00Z"))).toBe(false);
+    expect(foregroundEntersNewDay("2026-12-10", new Date("2026-12-10T22:59:59Z"))).toBe(false);
+    // A chosen day's held run is not a new day; the observed day alone decides.
+    expect(foregroundEntersNewDay("2026-12-11", new Date("2026-12-11T09:00:00Z"))).toBe(false);
+  });
+
+  it("is true when the Budapest date changed since the app last observed it", () => {
+    expect(foregroundEntersNewDay("2026-12-10", new Date("2026-12-10T23:00:00Z"))).toBe(true);
+    expect(foregroundEntersNewDay("2026-12-10", new Date("2026-12-11T08:00:00Z"))).toBe(true);
+  });
+
+  it("turns over at Budapest midnight in winter and summer", () => {
+    expect(foregroundEntersNewDay("2026-07-01", new Date("2026-07-01T21:59:59Z"))).toBe(false);
+    expect(foregroundEntersNewDay("2026-07-01", new Date("2026-07-01T22:00:00Z"))).toBe(true);
   });
 });
 

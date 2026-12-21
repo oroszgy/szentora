@@ -4,7 +4,7 @@ import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
 import { HINT_SEEN_VALUE, HINT_STORAGE_KEY, parseHintSeen } from "./lib/hint";
-import { currentReading, hasDateTail, type HeldRun } from "./lib/pane";
+import { currentReading, foregroundEntersNewDay, hasDateTail, type HeldRun } from "./lib/pane";
 import {
   breakStyle,
   DAY_STORAGE_KEY,
@@ -787,6 +787,9 @@ export function startApp(): void {
     parseStoredDay(readStorage(DAY_STORAGE_KEY)),
   );
 
+  /** The Budapest day the app last observed while in front; foreground entry compares against it. */
+  let observedDayKey = dayState.key;
+
   /**
    * Choose the day the clock shows (a grid day, a step, or `ma` for today).
    * The state machine switches immediately: the date line moves at once, the
@@ -849,11 +852,15 @@ export function startApp(): void {
   /** The clock's own tick: paint the time, then let midnight and the retry check. */
   const tick = (): void => {
     const now = new Date();
+    const dayKey = liturgicalDateKey(now);
+    // A timer that fires while hidden is not the app observing the new day:
+    // returning to the foreground into that day is still an entry.
+    if (document.visibilityState === "visible") observedDayKey = dayKey;
     paintTime();
     // A held run is not re-rendered at midnight, but its date tail is a fact
     // about the day and appears within one tick (#14).
     if (stop.kind === "reading") paintReadingChrome(now);
-    dispatchDay({ type: "tick", key: liturgicalDateKey(now), now: now.getTime() });
+    dispatchDay({ type: "tick", key: dayKey, now: now.getTime() });
   };
 
   // The remembered day is painted before any fetch, so an offline launch is
@@ -896,15 +903,25 @@ export function startApp(): void {
 
   // A foreground return has three jobs: a night left open is corrected
   // (ADR-0002), the browser's dropped wake lock is asked for again (ADR-0004),
-  // and a run held across midnight gives way to the clock (#14). A return
-  // inside the same day leaves the run exactly where it was.
+  // and a return into a new Budapest day lands on today's clock, dropping any
+  // chosen day and held run (#31, ADR-0014). A return inside the same Budapest
+  // day leaves the chosen day and open reading and scroll exactly where they
+  // were — never decided by the held day's key, which on a chosen day differs
+  // from today.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     const now = new Date();
-    if (stop.kind === "reading" && run !== null && hasDateTail(run.dayKey, now)) {
-      showClock();
-    }
-    dispatchDay({ type: "visible", key: liturgicalDateKey(now), now: now.getTime() });
+    const dayKey = liturgicalDateKey(now);
+    const entersNewDay = foregroundEntersNewDay(observedDayKey, now);
+    const lastObservedDayKey = observedDayKey;
+    observedDayKey = dayKey;
+    if (entersNewDay) showClock();
+    dispatchDay({
+      type: "visible",
+      key: dayKey,
+      now: now.getTime(),
+      observedKey: lastObservedDayKey,
+    });
     paintTime();
     requestWakeLock();
   });
