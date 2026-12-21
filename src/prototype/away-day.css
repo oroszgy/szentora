@@ -1,0 +1,542 @@
+/* PROTOTYPE — the away-day journey (#21); not part of the app's design system. */
+
+body.proto-body {
+  background: var(--bg);
+}
+
+#app.proto-away #track {
+  transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app.proto-away #track {
+    transition: none !important;
+  }
+}
+
+.proto-adoration-note {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  padding: 1.5rem;
+  color: var(--quiet);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* ---------- clock date line and away-day chrome ---------- */
+
+.proto-date-host {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  min-height: 44px;
+}
+
+.proto-date-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  margin: 0;
+}
+
+.proto-date-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  margin: 0;
+}
+
+.proto-date-btn {
+  min-height: 44px;
+  margin: 0;
+  padding: 0.45rem 0.35rem;
+  border: none;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: clamp(0.85rem, 3.4vw, 1.05rem);
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.proto-date-btn:active,
+.proto-day-nav:active:not(:disabled),
+.proto-ma-inline:active,
+.proto-ma-pill:active {
+  color: var(--ink);
+}
+
+.proto-date-btn:focus-visible,
+.proto-day-nav:focus-visible,
+.proto-ma-inline:focus-visible,
+.proto-ma-pill:focus-visible,
+.proto-reading-btn:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.proto-date-sep {
+  color: var(--quiet);
+}
+
+.proto-day-nav {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.45rem;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.proto-day-nav:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.proto-ma-inline {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0.35rem 0.35rem;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: clamp(0.8rem, 3.1vw, 0.95rem);
+  line-height: 1.25;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.proto-ma-inline:disabled {
+  opacity: 0.3;
+  text-decoration: none;
+  cursor: default;
+}
+
+.proto-away-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 0;
+  color: var(--quiet);
+  font-size: clamp(0.7rem, 2.7vw, 0.8rem);
+  line-height: 1.35;
+}
+
+.proto-ma-pill {
+  min-height: 44px;
+  padding: 0.4rem 0.95rem;
+  border: 1px solid rgb(242 236 225 / 16%);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: clamp(0.7rem, 2.7vw, 0.8rem);
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.proto-ma-pill:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Reference lines are buttons in the prototype, so the reading run has an entry. */
+.proto-reading-btn {
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 0.2rem 0.5rem;
+  border: none;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.proto-reading-btn:active {
+  background: rgb(242 236 225 / 7%);
+}
+
+/* ---------- the reading screen behind the reference tap ---------- */
+
+.proto-reading-screen .reading-body {
+  padding-bottom: calc(env(safe-area-inset-bottom) + var(--proto-bar, 5rem) + 2.5rem);
+}
+
+.proto-reading-screen .reading-fade {
+  bottom: var(--proto-bar, 0px);
+}
+
+/* ---------- sheets ---------- */
+
+.proto-sheet {
+  padding-bottom: calc(env(safe-area-inset-bottom) + var(--proto-bar, 5rem) + 1rem);
+}
+
+.proto-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.proto-sheet-head .sheet-label {
+  margin-bottom: 0;
+}
+
+.proto-link {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.proto-link:disabled {
+  opacity: 0.35;
+  text-decoration: none;
+  cursor: default;
+}
+
+.proto-link:focus-visible,
+.proto-step:focus-visible,
+.proto-big-btn:focus-visible,
+.proto-month-nav:focus-visible,
+.proto-cal-day:focus-visible,
+.proto-native-date:focus-visible,
+.proto-select-field select:focus-visible,
+.sheet-done:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Variant A — native date field + sheet stepper */
+
+.proto-native-date {
+  display: block;
+  width: 100%;
+  min-height: 54px;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #34343a;
+  border-radius: 0.8rem;
+  background: #1d1d21;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.05rem;
+  color-scheme: dark;
+}
+
+.proto-step-row {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+.proto-step {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid #34343a;
+  border-radius: 0.75rem;
+  background: #1d1d21;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.proto-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.proto-step:active:not(:disabled),
+.proto-big-btn:active:not(:disabled),
+.proto-month-nav:active:not(:disabled) {
+  background: #26262b;
+}
+
+/* Variant B — dark calendar grid */
+
+.proto-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.proto-month-nav {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #34343a;
+  border-radius: 999px;
+  background: #1d1d21;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.proto-month-nav:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.proto-month-title {
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.proto-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 0.2rem 0 0.15rem;
+  color: var(--quiet);
+  font-size: 0.68rem;
+  text-align: center;
+}
+
+.proto-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.15rem;
+}
+
+.proto-cal-empty {
+  min-height: 44px;
+}
+
+.proto-cal-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.proto-cal-day:disabled {
+  opacity: 0.18;
+  cursor: default;
+}
+
+.proto-cal-day.is-selected {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.proto-cal-day.is-today:not(.is-selected)::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.proto-cal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.7rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid #26262b;
+}
+
+.proto-cal-selected {
+  color: var(--quiet);
+  font-size: 0.68rem;
+  line-height: 1.35;
+  text-align: right;
+}
+
+/* Variant C — big stepper + three selects */
+
+.proto-big-date {
+  margin: 0 0 0.8rem;
+  color: var(--ink);
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.proto-big-step {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-bottom: 0.95rem;
+}
+
+.proto-big-btn {
+  min-height: 56px;
+  padding: 0.55rem 0.4rem;
+  border: 1px solid #34343a;
+  border-radius: 0.8rem;
+  background: #1d1d21;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.proto-big-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.proto-select-row {
+  display: grid;
+  grid-template-columns: 0.8fr 1.25fr 0.8fr;
+  gap: 0.5rem;
+}
+
+.proto-select-field {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.proto-select-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.25rem 0.35rem;
+  border: 1px solid #34343a;
+  border-radius: 0.65rem;
+  background: #1d1d21;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.84rem;
+  color-scheme: dark;
+}
+
+/* ---------- the prototype bar; not part of the design being judged ---------- */
+
+.proto-bar {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom) + 0.6rem);
+  left: 50%;
+  z-index: 500;
+  width: min(24rem, calc(100vw - 1.2rem));
+  padding: 0.5rem 0.55rem 0.55rem;
+  border: 1px solid #34343a;
+  border-radius: 0.9rem;
+  background: rgb(20 20 22 / 96%);
+  box-shadow: 0 0.8rem 2rem rgb(0 0 0 / 45%);
+  color: #e8e3d8;
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  font-size: 0.7rem;
+  transform: translateX(-50%);
+}
+
+.proto-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.proto-bar-arrow {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border: 1px solid #3a3a40;
+  border-radius: 0.5rem;
+  background: #1d1d21;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.proto-bar-mid {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+
+.proto-bar-title {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.proto-bar-key {
+  color: #f0c34a;
+}
+
+.proto-bar-note {
+  margin: 0.1rem 0 0;
+  color: #a49c8e;
+  font-size: 0.64rem;
+  line-height: 1.3;
+}
+
+.proto-bar-state {
+  margin: 0.4rem 0 0;
+  padding-top: 0.35rem;
+  border-top: 1px solid #2c2c31;
+  color: #8d867a;
+  font-size: 0.6rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.proto-bar[data-mini="true"] .proto-bar-note,
+.proto-bar[data-mini="true"] .proto-bar-state {
+  display: none;
+}
