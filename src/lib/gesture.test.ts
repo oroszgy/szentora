@@ -13,6 +13,7 @@ import {
   up,
   type GestureIntent,
   type GestureResult,
+  type GestureStartTarget,
 } from "./gesture";
 
 const VIEWPORT_WIDTH = 400;
@@ -30,8 +31,14 @@ function gesture() {
   };
   return {
     state: () => state,
-    down: (x: number, y: number, level = 0, onDate = false, now = 1_000, dimAllowed = true) =>
-      step(down(state, x, y, level, onDate, now, dimAllowed)),
+    down: (
+      x: number,
+      y: number,
+      level = 0,
+      target: GestureStartTarget = "clock",
+      now = 1_000,
+      dimAllowed = true,
+    ) => step(down(state, x, y, level, target, now, dimAllowed)),
     move: (x: number, y: number, now = 1_016) => step(move(state, x, y, now)),
     up: (now = 1_100) => step(up(state, now)),
     hold: (now = 1_600) => step(hold(state, now)),
@@ -49,12 +56,36 @@ describe("the constants", () => {
   });
 });
 
+describe("the press start target", () => {
+  it("is carried by every surface", () => {
+    for (const target of ["clock", "date", "strip", "body", "band"] as const) {
+      const g = gesture();
+      expect(g.down(100, 300, 0, target)).toBeNull();
+      expect(g.state().startTarget).toBe(target);
+    }
+  });
+});
+
 describe("tap", () => {
   it("stays a tap at 3 px", () => {
     const g = gesture();
     expect(g.down(100, 300)).toBeNull();
     expect(g.move(101, 302)).toBeNull();
     expect(g.up()).toEqual({ type: "tap" });
+  });
+
+  it("emits a date tap on a still release on the date", () => {
+    const g = gesture();
+    g.down(100, 300, 0, "date");
+    expect(g.up()).toEqual({ type: "dateTap" });
+  });
+
+  it("keeps an ordinary tap on the strip, body and band", () => {
+    for (const target of ["strip", "body", "band"] as const) {
+      const g = gesture();
+      g.down(100, 300, 0, target);
+      expect(g.up()).toEqual({ type: "tap" });
+    }
   });
 });
 
@@ -144,10 +175,26 @@ describe("horizontal", () => {
   });
 });
 
+describe("a drag starting on the date", () => {
+  it("dims on a vertical drag instead of emitting a date tap", () => {
+    const g = gesture();
+    g.down(100, 300, 0, "date", 1_000);
+    expect(g.move(100, 340)).toMatchObject({ type: "dim" });
+    expect(g.up()).toMatchObject({ type: "dim" });
+  });
+
+  it("swipes on a horizontal drag instead of emitting a date tap", () => {
+    const g = gesture();
+    g.down(300, 300, 0, "date", 1_000);
+    expect(g.move(260, 304)).toMatchObject({ type: "swipe", dx: -40 });
+    expect(g.up()).toMatchObject({ type: "swipe", dx: -40 });
+  });
+});
+
 describe("the release speed", () => {
   it("is measured over the samples, in px per second", () => {
     const g = gesture();
-    g.down(300, 300, 0, false, 1_000);
+    g.down(300, 300, 0, "clock", 1_000);
     g.move(280, 300, 1_016);
     g.move(240, 300, 1_032);
     expect(g.up(1_040)).toMatchObject({ type: "swipe", dx: -60, velocity: -1_875 });
@@ -155,7 +202,7 @@ describe("the release speed", () => {
 
   it("is the final flick, not the slow stretch that came before it", () => {
     const g = gesture();
-    g.down(300, 300, 0, false, 1_000);
+    g.down(300, 300, 0, "clock", 1_000);
     g.move(200, 300, 1_100);
     g.move(190, 300, 1_500);
     g.move(150, 300, 1_510);
@@ -164,7 +211,7 @@ describe("the release speed", () => {
 
   it("is small for a finger that stopped before lifting", () => {
     const g = gesture();
-    g.down(300, 300, 0, false, 1_000);
+    g.down(300, 300, 0, "clock", 1_000);
     g.move(200, 300, 1_050);
     g.move(150, 300, 1_200);
     const intent = g.up(1_700);
@@ -174,7 +221,7 @@ describe("the release speed", () => {
 
   it("is positive for a rightward flick", () => {
     const g = gesture();
-    g.down(100, 300, 0, false, 1_000);
+    g.down(100, 300, 0, "clock", 1_000);
     g.move(140, 300, 1_032);
     const intent = g.up(1_040);
     if (intent?.type !== "swipe") throw new Error("expected a swipe intent");
@@ -184,10 +231,10 @@ describe("the release speed", () => {
 
   it("does not leak from one press into the next", () => {
     const g = gesture();
-    g.down(300, 300, 0, false, 1_000);
+    g.down(300, 300, 0, "clock", 1_000);
     g.move(240, 300, 1_016);
     g.up(1_020);
-    g.down(100, 300, 0, false, 1_400);
+    g.down(100, 300, 0, "clock", 1_400);
     expect(g.up(1_450)).toEqual({ type: "tap" });
   });
 });
@@ -195,7 +242,7 @@ describe("the release speed", () => {
 describe("a surface that does not dim", () => {
   it("ignores a vertical drag, so the page's own scroll can take it", () => {
     const g = gesture();
-    g.down(100, 300, 0, false, 1_000, false);
+    g.down(100, 300, 0, "body", 1_000, false);
     expect(g.move(100, 340)).toBeNull();
     expect(g.state().phase).toBe("pressed");
     expect(g.up()).toEqual({ type: "tap" });
@@ -203,14 +250,14 @@ describe("a surface that does not dim", () => {
 
   it("still swipes horizontally", () => {
     const g = gesture();
-    g.down(300, 300, 0, false, 1_000, false);
+    g.down(300, 300, 0, "body", 1_000, false);
     expect(g.move(260, 304)).toMatchObject({ type: "swipe", dx: -40 });
     expect(g.up()).toMatchObject({ type: "swipe", dx: -40 });
   });
 
   it("stays pressed after a vertical drag and can still lock to a horizontal one", () => {
     const g = gesture();
-    g.down(300, 300, 0, false, 1_000, false);
+    g.down(300, 300, 0, "body", 1_000, false);
     expect(g.move(300, 340)).toBeNull();
     expect(g.move(200, 340)).toMatchObject({ type: "swipe", dx: -100 });
   });
@@ -219,7 +266,7 @@ describe("a surface that does not dim", () => {
 describe("long press", () => {
   it("fires after 600 ms without movement, on the date", () => {
     const g = gesture();
-    g.down(100, 300, 0, true, 1_000);
+    g.down(100, 300, 0, "date", 1_000);
     expect(g.hold(1_599)).toBeNull();
     expect(g.hold(1_600)).toEqual({ type: "longPress" });
     expect(g.up(1_900)).toBeNull();
@@ -227,22 +274,32 @@ describe("long press", () => {
 
   it("survives a jitter under the movement threshold", () => {
     const g = gesture();
-    g.down(100, 300, 0, true, 1_000);
+    g.down(100, 300, 0, "date", 1_000);
     expect(g.move(103, 304)).toBeNull();
     expect(g.state().phase).toBe("pressed");
     expect(g.hold(1_600)).toEqual({ type: "longPress" });
   });
 
-  it("never fires off the date", () => {
+  it("fires after 600 ms without movement, on the strip", () => {
     const g = gesture();
-    g.down(100, 300, 0, false, 1_000);
-    expect(g.hold(2_000)).toBeNull();
-    expect(g.up(2_100)).toEqual({ type: "tap" });
+    g.down(100, 300, 0, "strip", 1_000);
+    expect(g.hold(1_599)).toBeNull();
+    expect(g.hold(1_600)).toEqual({ type: "longPress" });
+    expect(g.up(1_900)).toBeNull();
+  });
+
+  it("never fires on the clock, body or band", () => {
+    for (const target of ["clock", "body", "band"] as const) {
+      const g = gesture();
+      g.down(100, 300, 0, target, 1_000);
+      expect(g.hold(2_000)).toBeNull();
+      expect(g.up(2_100)).toEqual({ type: "tap" });
+    }
   });
 
   it("is cancelled by movement before 600 ms", () => {
     const g = gesture();
-    g.down(100, 300, 0, true, 1_000);
+    g.down(100, 300, 0, "date", 1_000);
     expect(g.move(100, 330)?.type).toBe("dim");
     expect(g.hold(1_700)).toBeNull();
     expect(g.up(1_800)?.type).toBe("dim");
@@ -250,7 +307,7 @@ describe("long press", () => {
 
   it("does not also produce a tap on release", () => {
     const g = gesture();
-    g.down(100, 300, 0, true, 1_000);
+    g.down(100, 300, 0, "date", 1_000);
     expect(g.hold(1_600)).toEqual({ type: "longPress" });
     expect(g.up(1_650)).toBeNull();
   });
@@ -259,46 +316,72 @@ describe("long press", () => {
 describe("double tap", () => {
   it("toggles for two taps 200 ms apart", () => {
     const g = gesture();
-    g.down(100, 300, 0, false, 1_000);
+    g.down(100, 300, 0, "clock", 1_000);
     expect(g.up(1_040)).toEqual({ type: "tap" });
-    g.down(100, 300, 0, false, 1_200);
+    g.down(100, 300, 0, "clock", 1_200);
     expect(g.up(1_240)).toEqual({ type: "doubleTap" });
   });
 
   it("does not toggle for two taps 400 ms apart", () => {
     const g = gesture();
-    g.down(100, 300, 0, false, 1_000);
+    g.down(100, 300, 0, "clock", 1_000);
     expect(g.up(1_040)).toEqual({ type: "tap" });
-    g.down(100, 300, 0, false, 1_400);
+    g.down(100, 300, 0, "clock", 1_400);
     expect(g.up(1_440)).toEqual({ type: "tap" });
   });
 
   it("does not pair a tap with a drag released 200 ms later", () => {
     const g = gesture();
-    g.down(100, 300, 0, false, 1_000);
+    g.down(100, 300, 0, "clock", 1_000);
     expect(g.up(1_040)).toEqual({ type: "tap" });
-    g.down(100, 300, 0, false, 1_200);
+    g.down(100, 300, 0, "clock", 1_200);
     expect(g.move(100, 340)?.type).toBe("dim");
     expect(g.up(1_240)?.type).toBe("dim");
-    g.down(100, 300, 0, false, 1_400);
+    g.down(100, 300, 0, "clock", 1_400);
     expect(g.up(1_440)).toEqual({ type: "tap" });
   });
 
   it("does not pair two taps when a third follows the toggle", () => {
     const g = gesture();
-    g.down(100, 300, 0, false, 1_000);
+    g.down(100, 300, 0, "clock", 1_000);
     g.up(1_040);
-    g.down(100, 300, 0, false, 1_200);
+    g.down(100, 300, 0, "clock", 1_200);
     expect(g.up(1_240)).toEqual({ type: "doubleTap" });
-    g.down(100, 300, 0, false, 1_300);
+    g.down(100, 300, 0, "clock", 1_300);
     expect(g.up(1_340)).toEqual({ type: "tap" });
+  });
+
+  it("never pairs a date tap with a clock tap", () => {
+    const g = gesture();
+    g.down(100, 300, 0, "date", 1_000);
+    expect(g.up(1_040)).toEqual({ type: "dateTap" });
+    g.down(100, 300, 0, "clock", 1_200);
+    expect(g.up(1_240)).toEqual({ type: "tap" });
+  });
+
+  it("resets a pending clock tap when a date tap follows", () => {
+    const g = gesture();
+    g.down(100, 300, 0, "clock", 1_000);
+    expect(g.up(1_040)).toEqual({ type: "tap" });
+    g.down(100, 300, 0, "date", 1_200);
+    expect(g.up(1_240)).toEqual({ type: "dateTap" });
+    g.down(100, 300, 0, "clock", 1_300);
+    expect(g.up(1_340)).toEqual({ type: "tap" });
+  });
+
+  it("never pairs two date taps", () => {
+    const g = gesture();
+    g.down(100, 300, 0, "date", 1_000);
+    expect(g.up(1_040)).toEqual({ type: "dateTap" });
+    g.down(100, 300, 0, "date", 1_200);
+    expect(g.up(1_240)).toEqual({ type: "dateTap" });
   });
 });
 
 describe("cancel", () => {
   it("drops the press without an intent", () => {
     const g = gesture();
-    g.down(100, 300, 0.3, true, 1_000);
+    g.down(100, 300, 0.3, "date", 1_000);
     g.move(100, 340);
     expect(g.cancel()).toBeNull();
     expect(g.up(1_200)).toBeNull();
@@ -307,7 +390,7 @@ describe("cancel", () => {
 
   it("forgets the press's samples", () => {
     const g = gesture();
-    g.down(300, 300, 0, false, 1_000);
+    g.down(300, 300, 0, "clock", 1_000);
     g.move(240, 300, 1_016);
     g.cancel();
     expect(g.state().samples).toEqual([]);
@@ -317,7 +400,7 @@ describe("cancel", () => {
 describe("purity", () => {
   it("returns a new state and leaves the previous one untouched", () => {
     const initial = initialGestureState(VIEWPORT_WIDTH, VIEWPORT_HEIGHT);
-    const pressed = down(initial, 100, 300, 0.2, false, 1_000);
+    const pressed = down(initial, 100, 300, 0.2, "clock", 1_000);
     const dragged = move(pressed.state, 100, 540, 1_016);
     expect(pressed.state.phase).toBe("pressed");
     expect(pressed.state.level).toBe(0.2);
