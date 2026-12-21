@@ -15,9 +15,9 @@
  *
  *   A · Natív lap   a bottom sheet led by the OS date input, with a small
  *                   previous/next row; return via an inline `ma` after the date
- *   B · Naptárlap   a dark app-owned calendar grid in the sheet; chevrons on
- *                   the clock step days, and a `vissza a mához` pill appears
- *                   only when away from today
+ *   B · Naptárlap   (chosen) a dark app-owned calendar grid in the sheet, with
+ *                   day stepping and `ma` inside it; the clock itself stays
+ *                   exactly as today's screen — no extra controls on it
  *   C · Léptető     a big previous/next day stepper plus three selects in the
  *                   sheet, no calendar; clock marks `másik nap · ma` inline
  *
@@ -51,7 +51,7 @@ const VARIANTS: readonly Variant[] = [
   {
     id: "B",
     name: "Naptárlap",
-    note: "Sötét naptárrács az appban; nyilak a dátum mellett; „vissza a mához” pirula.",
+    note: "Sötét naptárrács az appban; a főképernyő ugyanaz, mint ma; minden választás a lapon.",
   },
   {
     id: "C",
@@ -353,6 +353,17 @@ export function startAwayDayPrototype(): void {
     setDay(next);
   };
 
+  /** Variant B steps inside the calendar sheet, so the shown month follows. */
+  const stepInSheet = (delta: number): void => {
+    const next = addDays(current, delta);
+    if (next < RANGE_FIRST || next > RANGE_LAST) return;
+    setDay(next);
+    if (variant === "B" && sheetOpen) {
+      calendarKey = `${current.slice(0, 7)}-01`;
+      renderSheet();
+    }
+  };
+
   const goToday = (): void => {
     setDay(todayKey());
   };
@@ -431,27 +442,10 @@ export function startAwayDayPrototype(): void {
       }
       dateHost.append(row);
     } else if (variant === "B") {
-      const row = el("div", "proto-date-stepper");
-      const prev = el("button", "proto-day-nav", "‹");
-      prev.type = "button";
-      prev.setAttribute("aria-label", "Előző nap");
-      prev.disabled = !canStep(current, -1);
-      prev.addEventListener("click", () => stepDay(-1));
-      const next = el("button", "proto-day-nav", "›");
-      next.type = "button";
-      next.setAttribute("aria-label", "Következő nap");
-      next.disabled = !canStep(current, 1);
-      next.addEventListener("click", () => stepDay(1));
-      row.append(prev, dateButton, next);
-      dateHost.append(row);
-      if (away) {
-        const mark = el("div", "proto-away-mark");
-        const ma = el("button", "proto-ma-pill", "vissza a mához");
-        ma.type = "button";
-        ma.addEventListener("click", goToday);
-        mark.append(ma);
-        dateHost.append(mark);
-      }
+      // The chosen direction: no extra controls on the clock. It stays time,
+      // date, penance and references exactly as today's screen; the date is
+      // still a button, and everything else lives in the date sheet.
+      dateHost.append(dateButton);
     } else {
       dateHost.append(dateButton);
       if (away) {
@@ -566,6 +560,16 @@ export function startAwayDayPrototype(): void {
       panel.setAttribute("aria-modal", "true");
       panel.setAttribute("aria-label", "naptár");
 
+      const sheetHead = el("div", "proto-sheet-head");
+      sheetHead.append(el("span", "sheet-label", "dátum"));
+      const ma = el("button", "proto-link", "ma");
+      ma.type = "button";
+      ma.addEventListener("click", () => {
+        goToday();
+        closeSheet();
+      });
+      sheetHead.append(ma);
+
       const head = el("div", "proto-cal-head");
       const prevMonth = el("button", "proto-month-nav", "‹");
       prevMonth.type = "button";
@@ -617,16 +621,20 @@ export function startAwayDayPrototype(): void {
         grid.append(cell);
       }
 
-      const footer = el("div", "proto-cal-footer");
-      const ma = el("button", "proto-link", "ma");
-      ma.type = "button";
-      ma.addEventListener("click", () => {
-        goToday();
-        closeSheet();
-      });
-      footer.append(ma, el("span", "proto-cal-selected", formatLongDay(current)));
+      const stepRow = el("div", "proto-step-row");
+      const prev = el("button", "proto-step", "← előző nap");
+      prev.type = "button";
+      prev.dataset["dir"] = "-1";
+      prev.disabled = !canStep(current, -1);
+      prev.addEventListener("click", () => stepInSheet(-1));
+      const next = el("button", "proto-step", "következő nap →");
+      next.type = "button";
+      next.dataset["dir"] = "1";
+      next.disabled = !canStep(current, 1);
+      next.addEventListener("click", () => stepInSheet(1));
+      stepRow.append(prev, next);
 
-      panel.append(head, weekdays, grid, footer);
+      panel.append(sheetHead, head, weekdays, grid, stepRow);
       backdrop.append(panel);
     } else {
       const panel = el("section", "sheet proto-sheet proto-select-sheet");
@@ -751,6 +759,15 @@ export function startAwayDayPrototype(): void {
     const ma = sheetHost.querySelector<HTMLButtonElement>(".proto-link");
     if (ma !== null) {
       ma.disabled = current === todayKey();
+    }
+    if (variant === "B") {
+      for (const button of Array.from(
+        sheetHost.querySelectorAll<HTMLButtonElement>(".proto-step"),
+      )) {
+        const dir = Number(button.dataset["dir"]);
+        button.disabled = !canStep(current, dir);
+      }
+      return;
     }
     if (variant === "A") {
       const input = sheetHost.querySelector<HTMLInputElement>(".proto-native-date");
