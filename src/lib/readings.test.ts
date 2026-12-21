@@ -562,13 +562,13 @@ describe("readingsMessage", () => {
     expect(readingsMessage(state({ shown: day("2026-12-11") }))).toBeNull();
   });
 
-  it("speaks when a loaded day has no readings at all", () => {
+  it("speaks day-neutrally when a loaded day has no readings at all", () => {
     const empty: Day = { key: "2026-12-11", penance: 0, readings: [] };
-    expect(readingsMessage(state({ shown: empty }))).toBe("A mai olvasmányok nem érhetők el.");
+    expect(readingsMessage(state({ shown: empty }))).toBe("A nap olvasmányai nem érhetők el.");
   });
 
-  it("speaks when a failure leaves nothing to show", () => {
-    expect(readingsMessage(state({ failed: true }))).toBe("A mai olvasmányok nem érhetők el.");
+  it("speaks day-neutrally when a failure leaves nothing to show", () => {
+    expect(readingsMessage(state({ failed: true }))).toBe("A nap olvasmányai nem érhetők el.");
   });
 
   it("stays silent when a failure leaves an earlier day painted", () => {

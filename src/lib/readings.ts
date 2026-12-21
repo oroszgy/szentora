@@ -75,8 +75,8 @@ const CANONICAL_KINDS: Record<string, ReadingKind> = {
   evangélium: "evangélium",
 };
 
-/** The one Hungarian line used when there is genuinely nothing to show (story 20). */
-const READINGS_EMPTY = "A mai olvasmányok nem érhetők el.";
+/** The one day-neutral Hungarian line used when there is genuinely nothing to show (ADR-0014). */
+const READINGS_EMPTY = "A nap olvasmányai nem érhetők el.";
 
 /** The quiet line a penitential day carries; an ordinary day carries none. */
 const PENANCE_LABELS: Record<PenanceLevel, string | null> = {
