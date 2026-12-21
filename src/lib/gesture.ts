@@ -60,6 +60,36 @@ export const LONG_PRESS_MS = 600;
 /** The longest gap between two taps that still counts as a double tap. */
 export const DOUBLE_TAP_MS = 300;
 
+/** The smallest comfortable tap target around the date text (ADR-0014). */
+export const DATE_HIT_MIN_PX = 44;
+
+/** A screen-space rectangle, in CSS pixels. */
+export type HitBox = { left: number; top: number; right: number; bottom: number };
+
+/**
+ * The date's hidden hit box (ADR-0014): the rendered date text box — wrapped
+ * lines included — expanded to at least DATE_HIT_MIN_PX in each dimension,
+ * centred on the text. It never reaches into the time, penance or references
+ * beyond the date element's own box.
+ */
+export function dateHitBox(rect: HitBox, minSize = DATE_HIT_MIN_PX): HitBox {
+  const width = Math.max(rect.right - rect.left, minSize);
+  const height = Math.max(rect.bottom - rect.top, minSize);
+  const centerX = (rect.left + rect.right) / 2;
+  const centerY = (rect.top + rect.bottom) / 2;
+  return {
+    left: centerX - width / 2,
+    right: centerX + width / 2,
+    top: centerY - height / 2,
+    bottom: centerY + height / 2,
+  };
+}
+
+/** Whether a pointer position lies inside a hit box. */
+export function hitBoxContains(box: HitBox, x: number, y: number): boolean {
+  return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+}
+
 /** The stretch of a drag the release speed is measured over (ADR-0012). */
 export const VELOCITY_WINDOW_MS = 100;
 

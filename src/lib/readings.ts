@@ -1,4 +1,5 @@
 import { READINGS_BASE_URL } from "../config";
+import { isInPublishedRange } from "./calendar";
 
 /** The per-day JSON file Napi Lelki Batyu publishes (ADR-0002). */
 export function readingsUrl(dayKey: string): string {
@@ -267,12 +268,33 @@ export function normalizeDay(raw: unknown, dayKey: string): Day {
  */
 export const RETRY_AFTER_MS = 60 * 60 * 1000;
 
+/** The quiet line a chosen day shows while its file is in flight (ADR-0014). */
+export const READINGS_LOADING = "betöltés…";
+
+/** Which fetch a loaded/failed response belongs to. */
+export type DaySource = "today" | "chosen";
+
+export type ChosenDayStatus = "idle" | "loading" | "loaded" | "failed";
+
+/**
+ * The chosen-day portion of the fetch policy (ADR-0014). A chosen day is
+ * fetched on demand, lives only in this session and never survives a relaunch;
+ * `day` is painted only once its status is `loaded`.
+ */
+export type ChosenDayState = {
+  key: string | null;
+  status: ChosenDayStatus;
+  day: Day | null;
+  lastAttemptAt: number | null;
+};
+
 /**
  * The fetch policy's whole memory. `key` is the Budapest day the clock is on;
- * `shown` is what is painted and may still belong to an earlier day after a
- * night offline. Nothing here announces staleness — the date tail is derived
- * from these keys at paint time (#14), so a failure only decides when the next
- * attempt happens.
+ * `shown` is today's painted day and may still belong to an earlier day after a
+ * night offline. `chosen` is the deliberately selected day, if any, and
+ * `sessionCache` remembers chosen days fetched during this open session only
+ * (never persisted). Nothing here announces staleness — the date line is
+ * derived from the shown day key at paint time (#14, ADR-0014).
  */
 export type DayState = {
   key: string;
@@ -280,28 +302,86 @@ export type DayState = {
   attemptedKey: string | null;
   lastAttemptAt: number | null;
   failed: boolean;
+  chosen: ChosenDayState;
+  sessionCache: Readonly<Record<string, Day>>;
 };
 
 export type DayEvent =
   | { type: "tick"; key: string; now: number }
   | { type: "visible"; key: string; now: number }
-  | { type: "loaded"; day: Day; now: number }
-  | { type: "failed"; now: number; key: string };
+  | { type: "choose"; key: string; now: number }
+  | { type: "loaded"; day: Day; now: number; source?: DaySource }
+  | { type: "failed"; now: number; key: string; source?: DaySource };
 
-export type DayTransition = { state: DayState; fetch: boolean };
+export type DayTransition = { state: DayState; fetch: boolean; fetchChosen: boolean };
+
+const IDLE_CHOSEN: ChosenDayState = {
+  key: null,
+  status: "idle",
+  day: null,
+  lastAttemptAt: null,
+};
 
 /** The state the shell starts from, with an optional day read from storage. */
 export function startDayState(key: string, shown: Day | null = null): DayState {
-  return { key, shown, attemptedKey: null, lastAttemptAt: null, failed: false };
+  return {
+    key,
+    shown,
+    attemptedKey: null,
+    lastAttemptAt: null,
+    failed: false,
+    chosen: IDLE_CHOSEN,
+    sessionCache: {},
+  };
+}
+
+function chosenOf(state: DayState): ChosenDayState {
+  return state.chosen ?? IDLE_CHOSEN;
+}
+
+function cacheOf(state: DayState): Readonly<Record<string, Day>> {
+  return state.sessionCache ?? {};
+}
+
+/** The chosen day's key, or null while the clock shows today. */
+export function chosenDayKey(state: DayState): string | null {
+  return chosenOf(state).key;
+}
+
+/** The day key the clock's date line names: the chosen key, or today's shown key. */
+export function displayedDayKey(state: DayState): string {
+  const chosen = chosenOf(state);
+  if (chosen.key !== null) return chosen.key;
+  return state.shown?.key ?? state.key;
 }
 
 /**
- * What the readings region should say beyond the day itself (story 20). A cold
- * launch with nothing stored and a fetch still in flight says nothing; the
- * empty line belongs to a day that really has no readings, or to a failure that
- * left nothing to paint. A painted day always speaks for itself.
+ * The day painted on the clock: the chosen day once loaded, or today's day.
+ * While a chosen day is loading or failed, its date line stays but no day is
+ * painted — the old references are cleared and the penance line hidden.
+ */
+export function displayedDay(state: DayState): Day | null {
+  const chosen = chosenOf(state);
+  if (chosen.key !== null) return chosen.status === "loaded" ? chosen.day : null;
+  return state.shown;
+}
+
+/**
+ * What the readings region should say beyond the day itself (story 20,
+ * ADR-0014). Today's cold launch with nothing stored and a fetch still in
+ * flight says nothing; a chosen day says `betöltés…` until it lands. The
+ * day-neutral empty line belongs to a day with no readings, or to a failure
+ * that left nothing to paint. A painted day always speaks for itself.
  */
 export function readingsMessage(state: DayState): string | null {
+  const chosen = chosenOf(state);
+  if (chosen.key !== null) {
+    if (chosen.status === "loading") return READINGS_LOADING;
+    if (chosen.status === "loaded" && chosen.day !== null) {
+      return chosen.day.readings.length === 0 ? READINGS_EMPTY : null;
+    }
+    return READINGS_EMPTY;
+  }
   if (state.shown !== null) {
     return state.shown.readings.length === 0 ? READINGS_EMPTY : null;
   }
@@ -313,84 +393,209 @@ function sameDay(a: Day, b: Day): boolean {
   return a.key === b.key && a.penance === b.penance && sameReadings(a.readings, b.readings);
 }
 
+function sourceOf(state: DayState, key: string, source: DaySource | undefined): DaySource {
+  if (source !== undefined) return source;
+  if (key === state.key) return "today";
+  if (chosenOf(state).key !== null) return "chosen";
+  return "today";
+}
+
+function chosenRetryDue(chosen: ChosenDayState, now: number): boolean {
+  return (
+    chosen.key !== null &&
+    chosen.status === "failed" &&
+    chosen.lastAttemptAt !== null &&
+    now - chosen.lastAttemptAt >= RETRY_AFTER_MS
+  );
+}
+
 /**
- * Decides, for one event, whether the shell must fetch. A day is attempted at
- * most once until an event says otherwise, so an in-flight request is not
- * duplicated by the next clock tick.
+ * Decides, for one event, whether the shell must fetch today's day and/or the
+ * chosen day. A day is attempted at most once until an event says otherwise, so
+ * an in-flight request is not duplicated by the next clock tick. Today's own
+ * policy is unchanged and keeps running while a chosen day is shown (ADR-0014).
  */
 export function nextDayState(state: DayState, event: DayEvent): DayTransition {
+  const chosen = chosenOf(state);
   switch (event.type) {
     case "tick": {
-      // Midnight: fetch the new day, keep painting the old one until it lands.
+      let next = state;
+      let fetch = false;
+      let fetchChosen = false;
+
       if (event.key !== state.key) {
-        return {
-          state: {
-            key: event.key,
-            shown: state.shown,
-            attemptedKey: event.key,
-            lastAttemptAt: event.now,
-            failed: false,
-          },
-          fetch: true,
-        };
-      }
-
-      const retryDue =
-        state.failed &&
-        state.lastAttemptAt !== null &&
-        event.now - state.lastAttemptAt >= RETRY_AFTER_MS;
-      if (state.attemptedKey !== state.key || retryDue) {
-        // `failed` stays true while the retry is in flight: a request that never
-        // resolves must not stop the hourly tick from trying again.
-        return {
-          state: { ...state, attemptedKey: state.key, lastAttemptAt: event.now },
-          fetch: true,
-        };
-      }
-
-      return { state, fetch: false };
-    }
-
-    case "visible":
-      return {
-        state: {
+        // Midnight: fetch the new day, keep painting the old one until it lands.
+        next = {
+          ...next,
           key: event.key,
-          shown: state.shown,
           attemptedKey: event.key,
           lastAttemptAt: event.now,
-          failed: event.key === state.key ? state.failed : false,
-        },
-        fetch: true,
+          failed: false,
+        };
+        fetch = true;
+      } else {
+        const retryDue =
+          state.failed &&
+          state.lastAttemptAt !== null &&
+          event.now - state.lastAttemptAt >= RETRY_AFTER_MS;
+        if (state.attemptedKey !== state.key || retryDue) {
+          // `failed` stays true while the retry is in flight: a request that never
+          // resolves must not stop the hourly tick from trying again.
+          next = { ...next, attemptedKey: state.key, lastAttemptAt: event.now };
+          fetch = true;
+        }
+      }
+
+      if (chosenRetryDue(chosen, event.now)) {
+        next = { ...next, chosen: { ...chosen, lastAttemptAt: event.now } };
+        fetchChosen = true;
+      }
+
+      return { state: next, fetch, fetchChosen };
+    }
+
+    case "visible": {
+      const sameDay = event.key === state.key;
+      let next: DayState = {
+        ...state,
+        key: event.key,
+        attemptedKey: event.key,
+        lastAttemptAt: event.now,
+        failed: sameDay ? state.failed : false,
       };
+      let fetchChosen = false;
+      // A failed chosen day retries immediately on a same-day foreground return.
+      if (sameDay && chosen.key !== null && chosen.status === "failed") {
+        next = { ...next, chosen: { ...chosen, lastAttemptAt: event.now } };
+        fetchChosen = true;
+      }
+      return { state: next, fetch: true, fetchChosen };
+    }
 
-    case "loaded": {
-      // The shell only fetches the current day, so a different key is a response
-      // from before midnight: the clock has moved on, and painting yesterday
-      // after midnight would be wrong.
-      if (event.day.key !== state.key) return { state, fetch: false };
+    case "choose": {
+      // Choosing today clears the chosen day and returns to today's clock.
+      if (event.key === state.key) {
+        const next = chosen.key !== null ? { ...state, chosen: IDLE_CHOSEN } : state;
+        const retryDue =
+          state.failed &&
+          state.lastAttemptAt !== null &&
+          event.now - state.lastAttemptAt >= RETRY_AFTER_MS;
+        if (state.attemptedKey !== state.key || retryDue) {
+          return {
+            state: { ...next, attemptedKey: state.key, lastAttemptAt: event.now },
+            fetch: true,
+            fetchChosen: false,
+          };
+        }
+        return { state: next, fetch: false, fetchChosen: false };
+      }
 
-      const unchanged = state.shown !== null && sameDay(state.shown, event.day);
-      if (unchanged && !state.failed) return { state, fetch: false };
+      if (!isInPublishedRange(event.key)) return { state, fetch: false, fetchChosen: false };
 
+      const cached = cacheOf(state)[event.key];
+      if (cached !== undefined) {
+        if (chosen.key === event.key && chosen.status === "loaded" && chosen.day === cached) {
+          return { state, fetch: false, fetchChosen: false };
+        }
+        return {
+          state: {
+            ...state,
+            chosen: { key: event.key, status: "loaded", day: cached, lastAttemptAt: event.now },
+          },
+          fetch: false,
+          fetchChosen: false,
+        };
+      }
+
+      if (chosen.key === event.key && chosen.status === "loading") {
+        return { state, fetch: false, fetchChosen: false };
+      }
+
+      // A new selection, or selecting a failed day again, fetches immediately.
       return {
         state: {
           ...state,
-          shown: unchanged && state.shown !== null ? state.shown : event.day,
-          attemptedKey: state.key,
-          lastAttemptAt: event.now,
-          failed: false,
+          chosen: { key: event.key, status: "loading", day: null, lastAttemptAt: event.now },
         },
         fetch: false,
+        fetchChosen: true,
       };
     }
 
-    case "failed":
-      // A failure for a day the clock has left says nothing about today.
-      if (event.key !== state.key) return { state, fetch: false };
+    case "loaded": {
+      const source = sourceOf(state, event.day.key, event.source);
+      if (source === "today") {
+        // A today's response from before midnight is no longer this day's.
+        if (event.day.key !== state.key) return { state, fetch: false, fetchChosen: false };
+
+        const unchanged = state.shown !== null && sameDay(state.shown, event.day);
+        if (unchanged && !state.failed) return { state, fetch: false, fetchChosen: false };
+
+        return {
+          state: {
+            ...state,
+            shown: unchanged && state.shown !== null ? state.shown : event.day,
+            attemptedKey: state.key,
+            lastAttemptAt: event.now,
+            failed: false,
+          },
+          fetch: false,
+          fetchChosen: false,
+        };
+      }
+
+      // Every chosen-day response fills the session cache, even when it has
+      // been superseded by a newer selection; only the current selection paints.
+      const cache = cacheOf(state);
+      const existing = cache[event.day.key];
+      const cacheChanged = existing === undefined || !sameDay(existing, event.day);
+      const next: DayState = cacheChanged
+        ? { ...state, sessionCache: { ...cache, [event.day.key]: event.day } }
+        : state;
+
+      if (event.day.key !== chosen.key) return { state: next, fetch: false, fetchChosen: false };
+
+      const unchangedChosen =
+        chosen.status === "loaded" && chosen.day !== null && sameDay(chosen.day, event.day);
+      if (unchangedChosen) return { state: next, fetch: false, fetchChosen: false };
+
       return {
-        state: { ...state, attemptedKey: event.key, lastAttemptAt: event.now, failed: true },
+        state: {
+          ...next,
+          chosen: {
+            key: event.day.key,
+            status: "loaded",
+            day: event.day,
+            lastAttemptAt: event.now,
+          },
+        },
         fetch: false,
+        fetchChosen: false,
       };
+    }
+
+    case "failed": {
+      const source = sourceOf(state, event.key, event.source);
+      if (source === "today") {
+        // A failure for a day the clock has left says nothing about today.
+        if (event.key !== state.key) return { state, fetch: false, fetchChosen: false };
+        return {
+          state: { ...state, attemptedKey: event.key, lastAttemptAt: event.now, failed: true },
+          fetch: false,
+          fetchChosen: false,
+        };
+      }
+
+      if (event.key !== chosen.key) return { state, fetch: false, fetchChosen: false };
+      return {
+        state: {
+          ...state,
+          chosen: { key: event.key, status: "failed", day: null, lastAttemptAt: event.now },
+        },
+        fetch: false,
+        fetchChosen: false,
+      };
+    }
   }
 }
 

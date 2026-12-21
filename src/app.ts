@@ -8,6 +8,8 @@ import { currentReading, hasDateTail, type HeldRun } from "./lib/pane";
 import {
   breakStyle,
   DAY_STORAGE_KEY,
+  displayedDay,
+  displayedDayKey,
   nextDayState,
   normalizeDay,
   parseStoredDay,
@@ -18,6 +20,7 @@ import {
   startDayState,
   type Day,
   type DayEvent,
+  type DaySource,
   type DayState,
   type Reading,
 } from "./lib/readings";
@@ -376,7 +379,7 @@ export function startApp(): void {
    */
   const ensureScreens = (): number => {
     if (run !== null) return run.readings.length;
-    const day = dayState.shown;
+    const day = displayedDay(dayState);
     if (day === null) {
       if (screens.length > 0 || screensDay !== null) removeScreens();
       return 0;
@@ -413,8 +416,8 @@ export function startApp(): void {
    */
   const showReading = (index: number): void => {
     const held = run;
-    const dayKey = held?.dayKey ?? dayState.shown?.key;
-    const readingsOfRun = held?.readings ?? dayState.shown?.readings;
+    const dayKey = held?.dayKey ?? displayedDayKey(dayState);
+    const readingsOfRun = held?.readings ?? displayedDay(dayState)?.readings;
     if (dayKey === undefined || readingsOfRun === undefined) {
       paintTrack(restingTrackDx(), true);
       return;
@@ -486,7 +489,11 @@ export function startApp(): void {
     writeStorage(settings.SETTINGS_STORAGE_KEY, settings.serializeSettings(appSettings));
   };
 
-  const sheet = mountSheet(sheetHost, { onNightStep: chooseNightStep });
+  const sheet = mountSheet(sheetHost, {
+    onNightStep: chooseNightStep,
+    onSelectDay: (key) => chooseDay(key),
+    onGoToday: () => chooseDay(liturgicalDateKey(new Date())),
+  });
 
   /**
    * Act on one reducer result. `persist` is true on release, so a drag writes
@@ -546,21 +553,20 @@ export function startApp(): void {
         break;
       }
       case "dateTap":
-        // The day sheet arrives in a later ticket; the intent keeps a date tap
-        // from falling through to the night-step toggle (#28).
+        sheet.openDay(displayedDayKey(dayState), liturgicalDateKey(new Date()));
         break;
     }
   };
 
-  /** Whether the press began inside the date's element box. */
+  /**
+   * Whether the press began inside the date's hidden hit box: the date text's
+   * rendered box, wrapped lines included, expanded to at least 44 by 44 pt
+   * around the text only (ADR-0014).
+   */
   const isOnDate = (event: PointerEvent): boolean => {
     const rect = date.getBoundingClientRect();
-    return (
-      event.clientX >= rect.left &&
-      event.clientX <= rect.right &&
-      event.clientY >= rect.top &&
-      event.clientY <= rect.bottom
-    );
+    const box = gesture.dateHitBox(rect);
+    return gesture.hitBoxContains(box, event.clientX, event.clientY);
   };
 
   // The shell's half of the long press: `hold` can only notice that the finger
@@ -708,7 +714,7 @@ export function startApp(): void {
    * old day's own date, which already names it.
    */
   const paintDate = (): string => {
-    const dayKey = dayState.shown?.key ?? dayState.key;
+    const dayKey = displayedDayKey(dayState);
     const longDate = formatHungarianDate(dayKey);
     date.textContent = longDate;
     return longDate;
@@ -750,7 +756,7 @@ export function startApp(): void {
    * that left nothing behind. A painted day always wins.
    */
   const paintReadings = (): void => {
-    const shown = dayState.shown;
+    const shown = displayedDay(dayState);
     // ADR-0008: the day's penance is one line under the date, or nothing.
     const penance = shown === null ? null : penanceLabel(shown.penance);
     penanceLine.hidden = penance === null;
@@ -781,26 +787,46 @@ export function startApp(): void {
     parseStoredDay(readStorage(DAY_STORAGE_KEY)),
   );
 
+  /**
+   * Choose the day the clock shows (a grid day, a step, or `ma` for today).
+   * The state machine switches immediately: the date line moves at once, the
+   * old penance and references clear and a chosen day says `betöltés…` until
+   * its file lands (ADR-0014). Stepping inside the open sheet also refreshes
+   * its selection.
+   */
+  const chooseDay = (key: string): void => {
+    dispatchDay({ type: "choose", key, now: Date.now() });
+  };
+
   const dispatchDay = (event: DayEvent): void => {
-    const beforeShown = dayState.shown;
-    const beforeKey = dayState.key;
+    const beforePainted = displayedDay(dayState);
+    const beforeDisplayedKey = displayedDayKey(dayState);
     const beforeMessage = readingsMessage(dayState);
+    const beforeTodayShown = dayState.shown;
     const transition = nextDayState(dayState, event);
     dayState = transition.state;
 
-    if (dayState.shown !== beforeShown || readingsMessage(dayState) !== beforeMessage) {
+    const afterPainted = displayedDay(dayState);
+    const afterMessage = readingsMessage(dayState);
+    if (afterPainted !== beforePainted || afterMessage !== beforeMessage) {
       paintReadings();
     }
-    // A newly painted day or a new Budapest day changes whose date the clock
-    // shows, not only the next tick's.
-    if (dayState.shown !== beforeShown || dayState.key !== beforeKey) paintDate();
-    if (dayState.shown !== beforeShown && dayState.shown !== null) {
+    // The shown day key drives the date line, whether today moved or a chosen
+    // day was picked or stepped.
+    if (displayedDayKey(dayState) !== beforeDisplayedKey) paintDate();
+    // Only today's normalised day is ever persisted (ADR-0014), even while a
+    // chosen day is what the clock paints.
+    if (dayState.shown !== beforeTodayShown && dayState.shown !== null) {
       writeStorage(DAY_STORAGE_KEY, serializeDay(dayState.shown));
     }
-    if (transition.fetch) void fetchDay(dayState.key);
+    if (transition.fetch) void fetchDay(dayState.key, "today");
+    if (transition.fetchChosen && dayState.chosen.key !== null) {
+      void fetchDay(dayState.chosen.key, "chosen");
+    }
+    sheet.syncDay(displayedDayKey(dayState), liturgicalDateKey(new Date()));
   };
 
-  const fetchDay = async (key: string): Promise<void> => {
+  const fetchDay = async (key: string, source: DaySource): Promise<void> => {
     // A request that never settles must still end the attempt, or `failed` never
     // arms the hourly retry (story 18). Aborting rejects both the fetch and a
     // body read still in flight; the catch turns either into the same failure.
@@ -812,9 +838,9 @@ export function startApp(): void {
       // Upstream answers a day it has not published with a 404 HTML page, so a
       // day only counts once its body parsed as JSON.
       const raw: unknown = await response.json();
-      dispatchDay({ type: "loaded", day: normalizeDay(raw, key), now: Date.now() });
+      dispatchDay({ type: "loaded", day: normalizeDay(raw, key), now: Date.now(), source });
     } catch {
-      dispatchDay({ type: "failed", key, now: Date.now() });
+      dispatchDay({ type: "failed", key, now: Date.now(), source });
     } finally {
       window.clearTimeout(timeout);
     }
