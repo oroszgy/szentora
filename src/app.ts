@@ -545,10 +545,14 @@ export function startApp(): void {
         if (gestureSurface === "clock" && index !== null) showReading(index);
         break;
       }
+      case "dateTap":
+        // The day sheet arrives in a later ticket; the intent keeps a date tap
+        // from falling through to the night-step toggle (#28).
+        break;
     }
   };
 
-  /** Whether the press began on the date, the only place the long press is heard. */
+  /** Whether the press began inside the date's element box. */
   const isOnDate = (event: PointerEvent): boolean => {
     const rect = date.getBoundingClientRect();
     return (
@@ -583,9 +587,10 @@ export function startApp(): void {
 
   /**
    * One press starts on one surface: the clock's page, a reading screen's strip
-   * or body, or the feed's top band. The clock and a strip dim; a strip also
-   * keeps the long press. A body and the band never dim and have no long press,
-   * and a body's vertical axis stays the browser's (ADR-0011).
+   * or body, or the feed's top band. A clock press inside the date box carries
+   * the `date` target. The clock and a strip dim; the date and the strip keep
+   * the long press. A body and the band never dim and have no long press, and a
+   * body's vertical axis stays the browser's (ADR-0011, #28).
    */
   const beginPress = (event: PointerEvent, surface: GestureSurface, element: HTMLElement): void => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -600,7 +605,9 @@ export function startApp(): void {
       // Without capture the drag still works inside the surface's bounds.
     }
     gestureSurface = surface;
-    const onDate = surface === "clock" ? isOnDate(event) : surface === "strip";
+    const startTarget: gesture.GestureStartTarget =
+      surface === "clock" && isOnDate(event) ? "date" : surface;
+    const longPressSurface = startTarget === "date" || startTarget === "strip";
     const dimAllowed = surface === "clock" || surface === "strip";
     pressedReading = surface === "clock" ? readingFromTarget(event) : null;
     apply(
@@ -609,12 +616,12 @@ export function startApp(): void {
         event.clientX,
         event.clientY,
         level,
-        onDate,
+        startTarget,
         performance.now(),
         dimAllowed,
       ),
     );
-    if (!onDate) return;
+    if (!longPressSurface) return;
     longPressTimer = window.setTimeout(() => {
       longPressTimer = null;
       apply(gesture.hold(gestureState, performance.now()));
