@@ -1,11 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, formatHungarianDate, formatShortDay, liturgicalDateKey } from "./time";
+import {
+  formatClock,
+  formatHungarianDate,
+  formatShortDay,
+  liturgicalDateKey,
+  parseDayKey,
+} from "./time";
 
 describe("formatClock", () => {
   it("always shows two digits and 24 hours", () => {
     expect(formatClock(new Date(2026, 11, 10, 8, 5))).toBe("08:05");
     expect(formatClock(new Date(2026, 11, 10, 23, 59))).toBe("23:59");
     expect(formatClock(new Date(2026, 11, 10, 0, 0))).toBe("00:00");
+  });
+});
+
+describe("parseDayKey", () => {
+  it("parses a real calendar day key into its parts", () => {
+    expect(parseDayKey("2026-12-25")).toEqual({ year: 2026, month: 12, day: 25 });
+    expect(parseDayKey("2028-02-29")).toEqual({ year: 2028, month: 2, day: 29 });
+  });
+
+  it("rejects malformed keys and impossible dates", () => {
+    expect(parseDayKey("")).toBeNull();
+    expect(parseDayKey("2027-2-27")).toBeNull();
+    expect(parseDayKey("2027-13-40")).toBeNull();
+    expect(parseDayKey("2027-02-29")).toBeNull();
+    expect(parseDayKey("2026-02-30")).toBeNull();
   });
 });
 

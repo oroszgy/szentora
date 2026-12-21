@@ -7,6 +7,7 @@ import { HINT_SEEN_VALUE, HINT_STORAGE_KEY, parseHintSeen } from "./lib/hint";
 import { currentReading, foregroundEntersNewDay, hasDateTail, type HeldRun } from "./lib/pane";
 import {
   breakStyle,
+  chosenDayKey,
   DAY_STORAGE_KEY,
   displayedDay,
   displayedDayKey,
@@ -553,19 +554,26 @@ export function startApp(): void {
         break;
       }
       case "dateTap":
-        sheet.openDay(displayedDayKey(dayState), liturgicalDateKey(new Date()));
+        sheet.openDay(
+          displayedDayKey(dayState),
+          liturgicalDateKey(new Date()),
+          chosenDayKey(dayState),
+        );
         break;
     }
   };
 
   /**
    * Whether the press began inside the date's hidden hit box: the date text's
-   * rendered box, wrapped lines included, expanded to at least 44 by 44 pt
-   * around the text only (ADR-0014).
+   * rendered box, wrapped lines included, expanded toward 44 by 44 pt and
+   * clamped to the gap between the time above and the penance line or
+   * references below, so no neighbour is ever the date target (ADR-0014).
    */
   const isOnDate = (event: PointerEvent): boolean => {
     const rect = date.getBoundingClientRect();
-    const box = gesture.dateHitBox(rect);
+    const above = clock.getBoundingClientRect();
+    const below = (penanceLine.hidden ? readings : penanceLine).getBoundingClientRect();
+    const box = gesture.dateHitBox(rect, { aboveBottom: above.bottom, belowTop: below.top });
     return gesture.hitBoxContains(box, event.clientX, event.clientY);
   };
 
@@ -613,7 +621,7 @@ export function startApp(): void {
     gestureSurface = surface;
     const startTarget: gesture.GestureStartTarget =
       surface === "clock" && isOnDate(event) ? "date" : surface;
-    const longPressSurface = startTarget === "date" || startTarget === "strip";
+    const longPressSurface = gesture.isLongPressSurface(startTarget);
     const dimAllowed = surface === "clock" || surface === "strip";
     pressedReading = surface === "clock" ? readingFromTarget(event) : null;
     apply(
@@ -713,11 +721,8 @@ export function startApp(): void {
    * (ADR-0014). The clock's stale tail is retired: a failed midnight keeps the
    * old day's own date, which already names it.
    */
-  const paintDate = (): string => {
-    const dayKey = displayedDayKey(dayState);
-    const longDate = formatHungarianDate(dayKey);
-    date.textContent = longDate;
-    return longDate;
+  const paintDate = (): void => {
+    date.textContent = formatHungarianDate(displayedDayKey(dayState));
   };
 
   const paintTime = (): void => {
@@ -725,8 +730,10 @@ export function startApp(): void {
     const time = formatClock(now);
     clock.textContent = time;
     feedClock.textContent = time;
-    // The feed's overlay rides the same tick; the section itself stays labelled.
-    feedDate.textContent = paintDate();
+    // The feed's overlay keeps today's Budapest day while the clock shows a
+    // chosen or stale day, and ticks on its own (ADR-0014).
+    feedDate.textContent = formatHungarianDate(liturgicalDateKey(now));
+    paintDate();
   };
 
   const renderMessage = (text: string): void => {
@@ -826,7 +833,7 @@ export function startApp(): void {
     if (transition.fetchChosen && dayState.chosen.key !== null) {
       void fetchDay(dayState.chosen.key, "chosen");
     }
-    sheet.syncDay(displayedDayKey(dayState), liturgicalDateKey(new Date()));
+    sheet.syncDay(displayedDayKey(dayState), liturgicalDateKey(new Date()), chosenDayKey(dayState));
   };
 
   const fetchDay = async (key: string, source: DaySource): Promise<void> => {

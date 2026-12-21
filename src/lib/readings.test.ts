@@ -970,6 +970,23 @@ describe("chosen days — midnight collapse and foreground lifecycle", () => {
     expect(displayedDayKey(newDay.state)).toBe(TODAY);
   });
 
+  it("clears the chosen day when `ma` returns to today after a failed midnight", () => {
+    const state = loadedChosen();
+    const midnight = nextDayState(state, { type: "tick", key: "2026-12-12", now: 3_000 }).state;
+    const failedToday = nextDayState(midnight, {
+      type: "failed",
+      key: "2026-12-12",
+      now: 3_500,
+      source: "today",
+    }).state;
+    expect(chosenDayKey(failedToday)).toBe(CHOSEN);
+
+    const home = nextDayState(failedToday, { type: "choose", key: "2026-12-12", now: 4_000 });
+    expect(chosenDayKey(home.state)).toBeNull();
+    expect(displayedDayKey(home.state)).toBe(TODAY);
+    expect(displayedDay(home.state)).toBe(todayDay);
+  });
+
   it("drops a chosen day even when the new day equals its key; it is today's fetch, not chosen", () => {
     const chosen = day("2026-12-12", "holnap evangéliuma");
     const state = loadedChosen("2026-12-12", chosen);

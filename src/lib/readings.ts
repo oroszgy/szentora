@@ -411,6 +411,12 @@ function sourceOf(state: DayState, key: string, source: DaySource | undefined): 
   return "today";
 }
 
+function todayRetryDue(state: DayState, now: number): boolean {
+  return (
+    state.failed && state.lastAttemptAt !== null && now - state.lastAttemptAt >= RETRY_AFTER_MS
+  );
+}
+
 function chosenRetryDue(chosen: ChosenDayState, now: number): boolean {
   return (
     chosen.key !== null &&
@@ -459,11 +465,7 @@ export function nextDayState(state: DayState, event: DayEvent): DayTransition {
         };
         fetch = true;
       } else {
-        const retryDue =
-          state.failed &&
-          state.lastAttemptAt !== null &&
-          event.now - state.lastAttemptAt >= RETRY_AFTER_MS;
-        if (state.attemptedKey !== state.key || retryDue) {
+        if (state.attemptedKey !== state.key || todayRetryDue(state, event.now)) {
           // `failed` stays true while the retry is in flight: a request that never
           // resolves must not stop the hourly tick from trying again.
           next = { ...next, attemptedKey: state.key, lastAttemptAt: event.now };
@@ -510,11 +512,7 @@ export function nextDayState(state: DayState, event: DayEvent): DayTransition {
       // Choosing today clears the chosen day and returns to today's clock.
       if (event.key === state.key) {
         const next = chosen.key !== null ? { ...state, chosen: IDLE_CHOSEN } : state;
-        const retryDue =
-          state.failed &&
-          state.lastAttemptAt !== null &&
-          event.now - state.lastAttemptAt >= RETRY_AFTER_MS;
-        if (state.attemptedKey !== state.key || retryDue) {
+        if (state.attemptedKey !== state.key || todayRetryDue(state, event.now)) {
           return {
             state: { ...next, attemptedKey: state.key, lastAttemptAt: event.now },
             fetch: true,

@@ -650,7 +650,7 @@ body {
   color: var(--bg);
 }
 
-.calendar-day.is-today:not(.is-selected)::after {
+.calendar-day.is-today::after {
   content: "";
   position: absolute;
   bottom: 5px;
@@ -658,6 +658,11 @@ body {
   height: 4px;
   border-radius: 999px;
   background: var(--muted);
+}
+
+/* On the selected fill the dot flips to the fill's contrast colour. */
+.calendar-day.is-today.is-selected::after {
+  background: var(--bg);
 }
 
 .calendar-step-row {

@@ -66,22 +66,41 @@ export const DATE_HIT_MIN_PX = 44;
 /** A screen-space rectangle, in CSS pixels. */
 export type HitBox = { left: number; top: number; right: number; bottom: number };
 
+/** The edges of the date's siblings that bound its hidden tap target. */
+export type DateHitBounds = {
+  /** Bottom edge of the neighbour above the date (the time), or null if none. */
+  aboveBottom: number | null;
+  /** Top edge of the neighbour below (penance line or references), or null if none. */
+  belowTop: number | null;
+};
+
 /**
  * The date's hidden hit box (ADR-0014): the rendered date text box — wrapped
- * lines included — expanded to at least DATE_HIT_MIN_PX in each dimension,
- * centred on the text. It never reaches into the time, penance or references
- * beyond the date element's own box.
+ * lines included — expanded toward at least DATE_HIT_MIN_PX in each dimension,
+ * centred on the text, then clamped to the gap between the time above and the
+ * penance line or references below. So the time, the penance line and the
+ * references are never part of the date target; when the gap is shorter than
+ * the minimum, the box fills that gap, as close to 44×44 pt as the layout
+ * allows.
  */
-export function dateHitBox(rect: HitBox, minSize = DATE_HIT_MIN_PX): HitBox {
+export function dateHitBox(
+  rect: HitBox,
+  bounds: DateHitBounds = { aboveBottom: null, belowTop: null },
+  minSize = DATE_HIT_MIN_PX,
+): HitBox {
   const width = Math.max(rect.right - rect.left, minSize);
   const height = Math.max(rect.bottom - rect.top, minSize);
   const centerX = (rect.left + rect.right) / 2;
   const centerY = (rect.top + rect.bottom) / 2;
+  let top = centerY - height / 2;
+  let bottom = centerY + height / 2;
+  if (bounds.aboveBottom !== null) top = Math.max(top, Math.min(bounds.aboveBottom, rect.top));
+  if (bounds.belowTop !== null) bottom = Math.min(bottom, Math.max(bounds.belowTop, rect.bottom));
   return {
     left: centerX - width / 2,
     right: centerX + width / 2,
-    top: centerY - height / 2,
-    bottom: centerY + height / 2,
+    top,
+    bottom,
   };
 }
 
@@ -106,6 +125,11 @@ export type GestureIntent =
 
 /** The surface or element a press started on. */
 export type GestureStartTarget = "clock" | "date" | "strip" | "body" | "band";
+
+/** Whether a press starting on this target owns the 600 ms settings long press. */
+export function isLongPressSurface(target: GestureStartTarget): boolean {
+  return target === "date" || target === "strip";
+}
 
 /** `held` is a press whose long press already fired; release is then silent. */
 export type GesturePhase = "idle" | "pressed" | "held" | "dim" | "swipe";
@@ -311,8 +335,9 @@ export function up(state: GestureState, now: number): GestureResult {
  * passed. A held press is not a tap, so release produces nothing.
  */
 export function hold(state: GestureState, now: number): GestureResult {
-  const longPressSurface = state.startTarget === "date" || state.startTarget === "strip";
-  if (state.phase !== "pressed" || !longPressSurface) return { state, intent: null };
+  if (state.phase !== "pressed" || !isLongPressSurface(state.startTarget)) {
+    return { state, intent: null };
+  }
   if (now - state.downAt < LONG_PRESS_MS) return { state, intent: null };
   return {
     state: { ...state, phase: "held", lastTapUpAt: null, samples: [] },
