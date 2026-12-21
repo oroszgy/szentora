@@ -4,7 +4,7 @@ import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
 import { HINT_SEEN_VALUE, HINT_STORAGE_KEY, parseHintSeen } from "./lib/hint";
-import { currentReading, isStaleDay, type HeldRun } from "./lib/pane";
+import { currentReading, hasDateTail, type HeldRun } from "./lib/pane";
 import {
   breakStyle,
   DAY_STORAGE_KEY,
@@ -288,19 +288,19 @@ export function startApp(): void {
 
   /**
    * Every screen's header line: the clock's voice (#10), plus the held day's
-   * own short date whenever that day is not the Budapest date (#14). The tail
-   * is derived from the screens' day, never from the clock's current day or
-   * from a failed fetch, so it appears within one tick of midnight and goes
-   * with the readings it names.
+   * own year-bearing short date whenever that day is not Budapest today
+   * (#14, ADR-0014). The tail is derived from the screens' day, never from the
+   * clock's current day or from a failed fetch, so it appears within one tick
+   * of midnight and goes with the readings it names.
    */
   const paintReadingChrome = (now: Date): void => {
     const dayKey = run?.dayKey ?? screensDay?.key;
-    const stale =
-      dayKey !== undefined && isStaleDay(dayKey, now) ? `· ${formatShortDay(dayKey)}` : "";
+    const tail =
+      dayKey !== undefined && hasDateTail(dayKey, now) ? `· ${formatShortDay(dayKey)}` : "";
     for (const screen of screens) {
       screen.kind.textContent = screen.reading.kind;
       screen.ref.textContent = screen.reading.ref;
-      screen.stale.textContent = stale;
+      screen.stale.textContent = tail;
     }
   };
 
@@ -695,16 +695,15 @@ export function startApp(): void {
   });
 
   /**
-   * The clock's date line. When the painted day is not the current Budapest
-   * day, a middot and that day's short date name it (#14). The tail comes from
-   * the held key alone, never from `failed`, so it appears within one tick of
-   * midnight and goes when the new day lands.
+   * The clock's date line: the shown day's own full Hungarian date formatted
+   * from its Budapest day key, for today and a stale or chosen day alike
+   * (ADR-0014). The clock's stale tail is retired: a failed midnight keeps the
+   * old day's own date, which already names it.
    */
-  const paintDate = (now: Date): string => {
-    const longDate = formatHungarianDate(now);
-    const shown = dayState.shown;
-    const stale = shown !== null && isStaleDay(shown.key, now);
-    date.textContent = stale ? `${longDate} · ${formatShortDay(shown.key)}` : longDate;
+  const paintDate = (): string => {
+    const dayKey = dayState.shown?.key ?? dayState.key;
+    const longDate = formatHungarianDate(dayKey);
+    date.textContent = longDate;
     return longDate;
   };
 
@@ -714,7 +713,7 @@ export function startApp(): void {
     clock.textContent = time;
     feedClock.textContent = time;
     // The feed's overlay rides the same tick; the section itself stays labelled.
-    feedDate.textContent = paintDate(now);
+    feedDate.textContent = paintDate();
   };
 
   const renderMessage = (text: string): void => {
@@ -777,6 +776,7 @@ export function startApp(): void {
 
   const dispatchDay = (event: DayEvent): void => {
     const beforeShown = dayState.shown;
+    const beforeKey = dayState.key;
     const beforeMessage = readingsMessage(dayState);
     const transition = nextDayState(dayState, event);
     dayState = transition.state;
@@ -784,9 +784,9 @@ export function startApp(): void {
     if (dayState.shown !== beforeShown || readingsMessage(dayState) !== beforeMessage) {
       paintReadings();
     }
-    // A newly painted day changes whose date the tail names, not only the
-    // next tick's.
-    if (dayState.shown !== beforeShown) paintDate(new Date());
+    // A newly painted day or a new Budapest day changes whose date the clock
+    // shows, not only the next tick's.
+    if (dayState.shown !== beforeShown || dayState.key !== beforeKey) paintDate();
     if (dayState.shown !== beforeShown && dayState.shown !== null) {
       writeStorage(DAY_STORAGE_KEY, serializeDay(dayState.shown));
     }
@@ -868,7 +868,7 @@ export function startApp(): void {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     const now = new Date();
-    if (stop.kind === "reading" && run !== null && isStaleDay(run.dayKey, now)) {
+    if (stop.kind === "reading" && run !== null && hasDateTail(run.dayKey, now)) {
       showClock();
     }
     dispatchDay({ type: "visible", key: liturgicalDateKey(now), now: now.getTime() });

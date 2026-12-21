@@ -9,35 +9,57 @@ export function formatClock(date: Date): string {
   return `${twoDigits.format(date.getHours())}:${twoDigits.format(date.getMinutes())}`;
 }
 
+/**
+ * A day key as noon UTC on that calendar day, or null when it is not a
+ * calendar date. A key is a calendar day, not an instant, so noon UTC stays
+ * clear of every time zone's midnight drift.
+ */
+function dayKeyAtNoon(dayKey: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (match === null) return null;
+  const [, year, month, day] = match;
+  const yearNumber = Number(year);
+  const monthNumber = Number(month);
+  const dayNumber = Number(day);
+  const date = new Date(Date.UTC(yearNumber, monthNumber - 1, dayNumber, 12));
+  if (
+    date.getUTCFullYear() !== yearNumber ||
+    date.getUTCMonth() !== monthNumber - 1 ||
+    date.getUTCDate() !== dayNumber
+  ) {
+    return null;
+  }
+  return date;
+}
+
 const hungarianDate = new Intl.DateTimeFormat("hu-HU", {
+  timeZone: "UTC",
   year: "numeric",
   month: "long",
   day: "numeric",
   weekday: "long",
 });
 
-export function formatHungarianDate(date: Date): string {
-  return hungarianDate.format(date);
+/** The clock's date line: the full Hungarian date of a Budapest day key. */
+export function formatHungarianDate(dayKey: string): string {
+  const date = dayKeyAtNoon(dayKey);
+  return date === null ? "" : hungarianDate.format(date);
 }
 
 const shortHungarianDay = new Intl.DateTimeFormat("hu-HU", {
   timeZone: "UTC",
+  year: "numeric",
   month: "short",
   day: "numeric",
 });
 
 /**
- * A day key as the short Hungarian date (`febr. 27.`) the stale marker shows
- * (#14). The key is a calendar day, not an instant, so it is formatted from
- * noon UTC: noon stays clear of every time zone's midnight drift.
+ * A day key as the year-bearing short Hungarian date (`2025. dec. 25.`) a
+ * reading screen's date tail carries.
  */
 export function formatShortDay(dayKey: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
-  if (match === null) return "";
-  const [, year, month, day] = match;
-  return shortHungarianDay.format(
-    new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), 12)),
-  );
+  const date = dayKeyAtNoon(dayKey);
+  return date === null ? "" : shortHungarianDay.format(date);
 }
 
 const isoDate = new Intl.DateTimeFormat("en-CA", {
