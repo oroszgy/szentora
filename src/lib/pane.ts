@@ -16,10 +16,35 @@ export function currentReading(run: HeldRun | null): Reading | null {
 }
 
 /**
- * A screen's day is stale exactly when it is not the current Budapest day
- * (#14). One predicate serves the clock's date tail and the run's held day; it
- * is a fact about keys, never about a failed fetch.
+ * Whether a reading screen carries a date tail: its day key is not the current
+ * Budapest day, whether that is a stale held day or a deliberately chosen one
+ * (ADR-0010, ADR-0014). Derived from keys alone, never from a failed fetch.
  */
-export function isStaleDay(dayKey: string, now: Date): boolean {
+export function hasDateTail(dayKey: string, now: Date): boolean {
   return dayKey !== liturgicalDateKey(now);
+}
+
+/**
+ * Whether a foreground return enters a new Budapest day since the app last
+ * observed one (ADR-0010, ADR-0014). The decision compares the observed
+ * Budapest date with now, never the held run's day key: a reading on a chosen
+ * day is not stale, and a same-day return leaves it exactly where it was.
+ */
+export function foregroundEntersNewDay(lastObservedDayKey: string, now: Date): boolean {
+  return liturgicalDateKey(now) !== lastObservedDayKey;
+}
+
+/**
+ * Whether the painted day is a stale day: today's own day still painted after
+ * the Budapest date moved on or the new day failed to land (ADR-0010,
+ * ADR-0014). A day ahead of today is not stale, and a chosen day is deliberate,
+ * never stale.
+ */
+export function isStaleDay(
+  shownKey: string | null,
+  now: Date,
+  chosenKey: string | null = null,
+): boolean {
+  if (shownKey === null || shownKey === chosenKey) return false;
+  return shownKey < liturgicalDateKey(now);
 }

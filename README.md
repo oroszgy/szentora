@@ -8,18 +8,18 @@ feed.
 _Szentóra — szentóra, the holy hour of adoration._
 
 **Status: v1.** The clock, the readings and their text, the reading run, the back-swipe, dim, the
-night-step sheet, the adoration feed and the wake lock are built. The away-day design — choosing
-another day from the clock's date — is recorded in
-[ADR-0014](docs/adr/0014-choosing-another-day.md) and is not built yet. What remains is the iPhone
-verification still owed in [`docs/open-questions.md`](docs/open-questions.md) §5.
+night-step sheet, the adoration feed and the wake lock are built, and tapping the clock's date opens
+a dark calendar day sheet for choosing another day's readings (session-only;
+[ADR-0014](docs/adr/0014-choosing-another-day.md)). What remains is the iPhone verification still
+owed in [`docs/open-questions.md`](docs/open-questions.md) §5.
 
 ## What it does
 
-| Screen                                                                     | Content                                                                            |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Reading run (one screen per reading, gospel first; swipe left, back right) | One reading's full text, as the Batyu sets it, with its kind and citation          |
-| Clock (opens here)                                                         | `HH:MM`, the long Hungarian date, one Mass's references, a penitential day's level |
-| Adoration (swipe right; swipe left to return)                              | The EWTN live adoration embed, full screen, with the time laid over its top band   |
+| Screen                                                                     | Content                                                                                                    |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Reading run (one screen per reading, gospel first; swipe left, back right) | One reading's full text, as the Batyu sets it, with its kind and citation                                  |
+| Clock (opens here)                                                         | `HH:MM`, the long Hungarian date (tap for the day sheet), one Mass's references, a penitential day's level |
+| Adoration (swipe right; swipe left to return)                              | The EWTN live adoration embed, full screen, with the time laid over its top band                           |
 
 Pull down to dim, pull up to brighten, double tap for the night step. Swipe right for the feed; swipe
 left — or tap a reference line — for the readings, and each further leftward swipe walks the day's
@@ -35,21 +35,37 @@ current value, a `kész` button and the credit. `Megnyitás a YouTube-on` is the
 states — a live stream and a dead one — because a stream that ends cannot be detected from outside the
 iframe.
 
+Tap the clock's date to open a dark app-owned calendar day sheet: a Monday-first Hungarian month grid
+with 44 px day cells, today dotted and the shown day selected, month arrows, a previous/next day row
+and a lowercase `ma` link, all bounded to upstream's published range (2025-01-01 through 2027-12-31).
+Choosing a day makes the whole clock that day — its full Hungarian date, penance, references and
+reading run — while the live time, wake lock and adoration feed are untouched; the date itself keeps
+today's look, with no hint, underline or marker. A chosen day lives only while the app stays open: a
+relaunch opens on today, a same-day foreground return leaves the chosen day and open reading where
+they were, and a foreground return into a new Budapest day lands on the new today and drops both. The
+clock's date line is always the shown day's full Hungarian date formatted from its Budapest day key,
+so today's line follows Budapest rather than the device date, and a reading screen whose day is not
+Budapest today carries a year-bearing date tail (`· 2025. dec. 25.`).
+
 The clock never blanks: a failed fetch keeps the last known day and retries within the hour, at
 Budapest midnight and when the app returns. Offline it opens with the last day it had, text included;
 with no day stored yet it waits for the first result rather than claiming the readings are missing. A
-reading run opened before midnight keeps the day it came from and names it with that day's own date
-(`· febr. 27.`) on every screen. The away-day design in ADR-0014 will format the clock's date line from
-the day key, retire the clock's own tail, and give the reading's date tail a year; it is not built yet.
+failed midnight keeps the old day painted under its own date line with no extra tail. Choosing another
+day fetches it on demand, cached only in memory for the session, and shows `betöltés…` while it loads;
+a missing, failed or empty day — today or chosen — shows the one day-neutral line
+`A nap olvasmányai nem érhetők el.` A held reading run keeps the day it came from and names it with
+the year-bearing date tail on every screen.
 
 ## What is here
 
-- Vite + TypeScript, no UI framework. `src/app.ts` is the DOM shell, `src/sheet.ts` the night-step
-  sheet.
-- Pure, tested modules in `src/lib/`: `time`, `readings` (upstream shape, the app's order, fetch policy,
-  storage), `pane` (the held run, the stale-day test), `sanitize` (upstream's inline HTML as nodes),
-  `dim`, `gesture`, `settings`, `adoration`, `track`, `spring` (the settle as a generated CSS easing),
-  `wake-lock` (the Screen Wake Lock and the gesture that wins it).
+- Vite + TypeScript, no UI framework. `src/app.ts` is the DOM shell, `src/sheet.ts` mounts both the
+  night-step sheet and the day sheet's calendar.
+- Pure, tested modules in `src/lib/`: `time`, `readings` (upstream shape, the app's order, fetch
+  policy, storage), `calendar` (Monday-first month grid, published-range bounds and stepping), `pane`
+  (the held run, the date-tail predicate, the new-day return and the stale-day test), `sanitize`
+  (upstream's inline HTML as nodes), `dim`, `gesture`, `settings`, `adoration`, `track`, `spring`
+  (the settle as a generated CSS easing), `hint`, `wake-lock` (the Screen Wake Lock and the gesture
+  that wins it).
 - EB Garamond as the measured Hungarian subset (`src/fonts/`, two files) with its OFL licence in
   `public/fonts/`; both precached by the service worker.
 - `vite-plugin-pwa`: manifest, icons, service worker, `autoUpdate` registration, and a network-first
@@ -75,6 +91,11 @@ the day key, retire the clock's own tail, and give the reading's date tail a yea
   hint is the only cue, and after it is learned there is no visible control. A VoiceOver or Switch
   Control user cannot leave a wing, nor advance inside the reading run; closing and reopening the app
   returns to the clock.
+- **The date tap is hidden.** The date opens the day sheet on a tap with no visible cue — no hint,
+  underline, chevron or label — and VoiceOver/Switch Control reachability of the date target and the
+  calendar sheet is still owed on the iPhone (see [`docs/open-questions.md`](docs/open-questions.md)
+  §5). A chosen day is also an online/session feature in practice: only today's day is stored offline,
+  and chosen days are fetched again after a relaunch.
 
 ## Data
 
@@ -82,10 +103,11 @@ Daily readings come from [Napi Lelki Batyu](https://github.com/szentjozsefhackat
 one JSON per day (`…/YYYY-MM-DD.json`, 10.7–61 KB measured, typically 14–22 KB, CORS open), published
 for every day from 2025-01-01 through 2027-12-31 (1,095 contiguous days; outside that range a 404 HTML
 page). Whole calendar years are generated manually upstream and past days can be rewritten. The app
-stores today's normalised day with each reading's text (≈3.6 KB median, 14 KB at the largest) in its
-own order, the gospel first, so a reading opens offline; the away-day design in ADR-0014 keeps chosen
-days in session memory only. The upstream project has no licence file but documents this use for other
-liturgical apps; the app credits it in the settings sheet and here.
+stores only today's normalised day with each reading's text (≈3.6 KB median, 14 KB at the largest) in
+its own order, the gospel first, so today's reading opens offline; chosen days live in session memory
+only, are fetched on demand again after a relaunch, and the day picker is bounded to the same
+published range. The upstream project has no licence file but documents this use for other liturgical
+apps; the app credits it in the settings sheet and here.
 
 ## Development
 

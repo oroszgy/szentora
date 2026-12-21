@@ -4,10 +4,13 @@ import * as dim from "./lib/dim";
 import * as gesture from "./lib/gesture";
 import type { GestureIntent, GestureResult } from "./lib/gesture";
 import { HINT_SEEN_VALUE, HINT_STORAGE_KEY, parseHintSeen } from "./lib/hint";
-import { currentReading, isStaleDay, type HeldRun } from "./lib/pane";
+import { currentReading, foregroundEntersNewDay, hasDateTail, type HeldRun } from "./lib/pane";
 import {
   breakStyle,
+  chosenDayKey,
   DAY_STORAGE_KEY,
+  displayedDay,
+  displayedDayKey,
   nextDayState,
   normalizeDay,
   parseStoredDay,
@@ -18,6 +21,7 @@ import {
   startDayState,
   type Day,
   type DayEvent,
+  type DaySource,
   type DayState,
   type Reading,
 } from "./lib/readings";
@@ -288,19 +292,19 @@ export function startApp(): void {
 
   /**
    * Every screen's header line: the clock's voice (#10), plus the held day's
-   * own short date whenever that day is not the Budapest date (#14). The tail
-   * is derived from the screens' day, never from the clock's current day or
-   * from a failed fetch, so it appears within one tick of midnight and goes
-   * with the readings it names.
+   * own year-bearing short date whenever that day is not Budapest today
+   * (#14, ADR-0014). The tail is derived from the screens' day, never from the
+   * clock's current day or from a failed fetch, so it appears within one tick
+   * of midnight and goes with the readings it names.
    */
   const paintReadingChrome = (now: Date): void => {
     const dayKey = run?.dayKey ?? screensDay?.key;
-    const stale =
-      dayKey !== undefined && isStaleDay(dayKey, now) ? `· ${formatShortDay(dayKey)}` : "";
+    const tail =
+      dayKey !== undefined && hasDateTail(dayKey, now) ? `· ${formatShortDay(dayKey)}` : "";
     for (const screen of screens) {
       screen.kind.textContent = screen.reading.kind;
       screen.ref.textContent = screen.reading.ref;
-      screen.stale.textContent = stale;
+      screen.stale.textContent = tail;
     }
   };
 
@@ -376,7 +380,7 @@ export function startApp(): void {
    */
   const ensureScreens = (): number => {
     if (run !== null) return run.readings.length;
-    const day = dayState.shown;
+    const day = displayedDay(dayState);
     if (day === null) {
       if (screens.length > 0 || screensDay !== null) removeScreens();
       return 0;
@@ -413,8 +417,8 @@ export function startApp(): void {
    */
   const showReading = (index: number): void => {
     const held = run;
-    const dayKey = held?.dayKey ?? dayState.shown?.key;
-    const readingsOfRun = held?.readings ?? dayState.shown?.readings;
+    const dayKey = held?.dayKey ?? displayedDayKey(dayState);
+    const readingsOfRun = held?.readings ?? displayedDay(dayState)?.readings;
     if (dayKey === undefined || readingsOfRun === undefined) {
       paintTrack(restingTrackDx(), true);
       return;
@@ -486,7 +490,11 @@ export function startApp(): void {
     writeStorage(settings.SETTINGS_STORAGE_KEY, settings.serializeSettings(appSettings));
   };
 
-  const sheet = mountSheet(sheetHost, { onNightStep: chooseNightStep });
+  const sheet = mountSheet(sheetHost, {
+    onNightStep: chooseNightStep,
+    onSelectDay: (key) => chooseDay(key),
+    onGoToday: () => chooseDay(liturgicalDateKey(new Date())),
+  });
 
   /**
    * Act on one reducer result. `persist` is true on release, so a drag writes
@@ -545,18 +553,28 @@ export function startApp(): void {
         if (gestureSurface === "clock" && index !== null) showReading(index);
         break;
       }
+      case "dateTap":
+        sheet.openDay(
+          displayedDayKey(dayState),
+          liturgicalDateKey(new Date()),
+          chosenDayKey(dayState),
+        );
+        break;
     }
   };
 
-  /** Whether the press began on the date, the only place the long press is heard. */
+  /**
+   * Whether the press began inside the date's hidden hit box: the date text's
+   * rendered box, wrapped lines included, expanded toward 44 by 44 pt and
+   * clamped to the gap between the time above and the penance line or
+   * references below, so no neighbour is ever the date target (ADR-0014).
+   */
   const isOnDate = (event: PointerEvent): boolean => {
     const rect = date.getBoundingClientRect();
-    return (
-      event.clientX >= rect.left &&
-      event.clientX <= rect.right &&
-      event.clientY >= rect.top &&
-      event.clientY <= rect.bottom
-    );
+    const above = clock.getBoundingClientRect();
+    const below = (penanceLine.hidden ? readings : penanceLine).getBoundingClientRect();
+    const box = gesture.dateHitBox(rect, { aboveBottom: above.bottom, belowTop: below.top });
+    return gesture.hitBoxContains(box, event.clientX, event.clientY);
   };
 
   // The shell's half of the long press: `hold` can only notice that the finger
@@ -583,9 +601,10 @@ export function startApp(): void {
 
   /**
    * One press starts on one surface: the clock's page, a reading screen's strip
-   * or body, or the feed's top band. The clock and a strip dim; a strip also
-   * keeps the long press. A body and the band never dim and have no long press,
-   * and a body's vertical axis stays the browser's (ADR-0011).
+   * or body, or the feed's top band. A clock press inside the date box carries
+   * the `date` target. The clock and a strip dim; the date and the strip keep
+   * the long press. A body and the band never dim and have no long press, and a
+   * body's vertical axis stays the browser's (ADR-0011, #28).
    */
   const beginPress = (event: PointerEvent, surface: GestureSurface, element: HTMLElement): void => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -600,7 +619,9 @@ export function startApp(): void {
       // Without capture the drag still works inside the surface's bounds.
     }
     gestureSurface = surface;
-    const onDate = surface === "clock" ? isOnDate(event) : surface === "strip";
+    const startTarget: gesture.GestureStartTarget =
+      surface === "clock" && isOnDate(event) ? "date" : surface;
+    const longPressSurface = gesture.isLongPressSurface(startTarget);
     const dimAllowed = surface === "clock" || surface === "strip";
     pressedReading = surface === "clock" ? readingFromTarget(event) : null;
     apply(
@@ -609,12 +630,12 @@ export function startApp(): void {
         event.clientX,
         event.clientY,
         level,
-        onDate,
+        startTarget,
         performance.now(),
         dimAllowed,
       ),
     );
-    if (!onDate) return;
+    if (!longPressSurface) return;
     longPressTimer = window.setTimeout(() => {
       longPressTimer = null;
       apply(gesture.hold(gestureState, performance.now()));
@@ -695,17 +716,13 @@ export function startApp(): void {
   });
 
   /**
-   * The clock's date line. When the painted day is not the current Budapest
-   * day, a middot and that day's short date name it (#14). The tail comes from
-   * the held key alone, never from `failed`, so it appears within one tick of
-   * midnight and goes when the new day lands.
+   * The clock's date line: the shown day's own full Hungarian date formatted
+   * from its Budapest day key, for today and a stale or chosen day alike
+   * (ADR-0014). The clock's stale tail is retired: a failed midnight keeps the
+   * old day's own date, which already names it.
    */
-  const paintDate = (now: Date): string => {
-    const longDate = formatHungarianDate(now);
-    const shown = dayState.shown;
-    const stale = shown !== null && isStaleDay(shown.key, now);
-    date.textContent = stale ? `${longDate} · ${formatShortDay(shown.key)}` : longDate;
-    return longDate;
+  const paintDate = (): void => {
+    date.textContent = formatHungarianDate(displayedDayKey(dayState));
   };
 
   const paintTime = (): void => {
@@ -713,8 +730,10 @@ export function startApp(): void {
     const time = formatClock(now);
     clock.textContent = time;
     feedClock.textContent = time;
-    // The feed's overlay rides the same tick; the section itself stays labelled.
-    feedDate.textContent = paintDate(now);
+    // The feed's overlay keeps today's Budapest day while the clock shows a
+    // chosen or stale day, and ticks on its own (ADR-0014).
+    feedDate.textContent = formatHungarianDate(liturgicalDateKey(now));
+    paintDate();
   };
 
   const renderMessage = (text: string): void => {
@@ -744,7 +763,7 @@ export function startApp(): void {
    * that left nothing behind. A painted day always wins.
    */
   const paintReadings = (): void => {
-    const shown = dayState.shown;
+    const shown = displayedDay(dayState);
     // ADR-0008: the day's penance is one line under the date, or nothing.
     const penance = shown === null ? null : penanceLabel(shown.penance);
     penanceLine.hidden = penance === null;
@@ -775,25 +794,49 @@ export function startApp(): void {
     parseStoredDay(readStorage(DAY_STORAGE_KEY)),
   );
 
+  /** The Budapest day the app last observed while in front; foreground entry compares against it. */
+  let observedDayKey = dayState.key;
+
+  /**
+   * Choose the day the clock shows (a grid day, a step, or `ma` for today).
+   * The state machine switches immediately: the date line moves at once, the
+   * old penance and references clear and a chosen day says `betöltés…` until
+   * its file lands (ADR-0014). Stepping inside the open sheet also refreshes
+   * its selection.
+   */
+  const chooseDay = (key: string): void => {
+    dispatchDay({ type: "choose", key, now: Date.now() });
+  };
+
   const dispatchDay = (event: DayEvent): void => {
-    const beforeShown = dayState.shown;
+    const beforePainted = displayedDay(dayState);
+    const beforeDisplayedKey = displayedDayKey(dayState);
     const beforeMessage = readingsMessage(dayState);
+    const beforeTodayShown = dayState.shown;
     const transition = nextDayState(dayState, event);
     dayState = transition.state;
 
-    if (dayState.shown !== beforeShown || readingsMessage(dayState) !== beforeMessage) {
+    const afterPainted = displayedDay(dayState);
+    const afterMessage = readingsMessage(dayState);
+    if (afterPainted !== beforePainted || afterMessage !== beforeMessage) {
       paintReadings();
     }
-    // A newly painted day changes whose date the tail names, not only the
-    // next tick's.
-    if (dayState.shown !== beforeShown) paintDate(new Date());
-    if (dayState.shown !== beforeShown && dayState.shown !== null) {
+    // The shown day key drives the date line, whether today moved or a chosen
+    // day was picked or stepped.
+    if (displayedDayKey(dayState) !== beforeDisplayedKey) paintDate();
+    // Only today's normalised day is ever persisted (ADR-0014), even while a
+    // chosen day is what the clock paints.
+    if (dayState.shown !== beforeTodayShown && dayState.shown !== null) {
       writeStorage(DAY_STORAGE_KEY, serializeDay(dayState.shown));
     }
-    if (transition.fetch) void fetchDay(dayState.key);
+    if (transition.fetch) void fetchDay(dayState.key, "today");
+    if (transition.fetchChosen && dayState.chosen.key !== null) {
+      void fetchDay(dayState.chosen.key, "chosen");
+    }
+    sheet.syncDay(displayedDayKey(dayState), liturgicalDateKey(new Date()), chosenDayKey(dayState));
   };
 
-  const fetchDay = async (key: string): Promise<void> => {
+  const fetchDay = async (key: string, source: DaySource): Promise<void> => {
     // A request that never settles must still end the attempt, or `failed` never
     // arms the hourly retry (story 18). Aborting rejects both the fetch and a
     // body read still in flight; the catch turns either into the same failure.
@@ -805,9 +848,9 @@ export function startApp(): void {
       // Upstream answers a day it has not published with a 404 HTML page, so a
       // day only counts once its body parsed as JSON.
       const raw: unknown = await response.json();
-      dispatchDay({ type: "loaded", day: normalizeDay(raw, key), now: Date.now() });
+      dispatchDay({ type: "loaded", day: normalizeDay(raw, key), now: Date.now(), source });
     } catch {
-      dispatchDay({ type: "failed", key, now: Date.now() });
+      dispatchDay({ type: "failed", key, now: Date.now(), source });
     } finally {
       window.clearTimeout(timeout);
     }
@@ -816,11 +859,15 @@ export function startApp(): void {
   /** The clock's own tick: paint the time, then let midnight and the retry check. */
   const tick = (): void => {
     const now = new Date();
+    const dayKey = liturgicalDateKey(now);
+    // A timer that fires while hidden is not the app observing the new day:
+    // returning to the foreground into that day is still an entry.
+    if (document.visibilityState === "visible") observedDayKey = dayKey;
     paintTime();
     // A held run is not re-rendered at midnight, but its date tail is a fact
     // about the day and appears within one tick (#14).
     if (stop.kind === "reading") paintReadingChrome(now);
-    dispatchDay({ type: "tick", key: liturgicalDateKey(now), now: now.getTime() });
+    dispatchDay({ type: "tick", key: dayKey, now: now.getTime() });
   };
 
   // The remembered day is painted before any fetch, so an offline launch is
@@ -863,15 +910,25 @@ export function startApp(): void {
 
   // A foreground return has three jobs: a night left open is corrected
   // (ADR-0002), the browser's dropped wake lock is asked for again (ADR-0004),
-  // and a run held across midnight gives way to the clock (#14). A return
-  // inside the same day leaves the run exactly where it was.
+  // and a return into a new Budapest day lands on today's clock, dropping any
+  // chosen day and held run (#31, ADR-0014). A return inside the same Budapest
+  // day leaves the chosen day and open reading and scroll exactly where they
+  // were — never decided by the held day's key, which on a chosen day differs
+  // from today.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
     const now = new Date();
-    if (stop.kind === "reading" && run !== null && isStaleDay(run.dayKey, now)) {
-      showClock();
-    }
-    dispatchDay({ type: "visible", key: liturgicalDateKey(now), now: now.getTime() });
+    const dayKey = liturgicalDateKey(now);
+    const entersNewDay = foregroundEntersNewDay(observedDayKey, now);
+    const lastObservedDayKey = observedDayKey;
+    observedDayKey = dayKey;
+    if (entersNewDay) showClock();
+    dispatchDay({
+      type: "visible",
+      key: dayKey,
+      now: now.getTime(),
+      observedKey: lastObservedDayKey,
+    });
     paintTime();
     requestWakeLock();
   });

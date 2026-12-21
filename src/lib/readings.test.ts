@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { READINGS_BASE_URL } from "../config";
 import {
+  READINGS_LOADING,
   breakStyle,
+  chosenDayKey,
+  displayedDay,
+  displayedDayKey,
   nextDayState,
   normalizeDay,
   parseStoredDay,
@@ -306,6 +310,8 @@ describe("startDayState", () => {
       attemptedKey: null,
       lastAttemptAt: null,
       failed: false,
+      chosen: { key: null, status: "idle", day: null, lastAttemptAt: null },
+      sessionCache: {},
     });
   });
 
@@ -391,12 +397,11 @@ describe("nextDayState — when to fetch", () => {
 
 describe("nextDayState — failures", () => {
   const shown = day("2026-12-11");
-  const fetched = {
-    key: "2026-12-11",
+  const fetched: DayState = {
+    ...startDayState("2026-12-11"),
     shown,
     attemptedKey: "2026-12-11",
     lastAttemptAt: 1_000,
-    failed: false,
   };
 
   it("keeps the painted day and marks the attempt failed", () => {
@@ -452,8 +457,8 @@ describe("nextDayState — failures", () => {
 describe("nextDayState — loaded days", () => {
   it("replaces what is painted and clears the failure", () => {
     const shown = day("2026-12-11");
-    const failed = {
-      key: "2026-12-11",
+    const failed: DayState = {
+      ...startDayState("2026-12-11"),
       shown,
       attemptedKey: "2026-12-11",
       lastAttemptAt: 1_000,
@@ -525,12 +530,11 @@ describe("nextDayState — loaded days", () => {
 
   it("ignores a day the clock has already moved past", () => {
     const shown = day("2026-12-11");
-    const state = {
-      key: "2026-12-12",
+    const state: DayState = {
+      ...startDayState("2026-12-12"),
       shown,
       attemptedKey: "2026-12-12",
       lastAttemptAt: 2_000,
-      failed: false,
     };
 
     const result = nextDayState(state, {
@@ -546,11 +550,9 @@ describe("nextDayState — loaded days", () => {
 
 describe("readingsMessage", () => {
   const state = (overrides: Partial<DayState>): DayState => ({
-    key: "2026-12-11",
-    shown: null,
+    ...startDayState("2026-12-11"),
     attemptedKey: "2026-12-11",
     lastAttemptAt: 1_000,
-    failed: false,
     ...overrides,
   });
 
@@ -562,17 +564,470 @@ describe("readingsMessage", () => {
     expect(readingsMessage(state({ shown: day("2026-12-11") }))).toBeNull();
   });
 
-  it("speaks when a loaded day has no readings at all", () => {
+  it("speaks day-neutrally when a loaded day has no readings at all", () => {
     const empty: Day = { key: "2026-12-11", penance: 0, readings: [] };
-    expect(readingsMessage(state({ shown: empty }))).toBe("A mai olvasmányok nem érhetők el.");
+    expect(readingsMessage(state({ shown: empty }))).toBe("A nap olvasmányai nem érhetők el.");
   });
 
-  it("speaks when a failure leaves nothing to show", () => {
-    expect(readingsMessage(state({ failed: true }))).toBe("A mai olvasmányok nem érhetők el.");
+  it("speaks day-neutrally when a failure leaves nothing to show", () => {
+    expect(readingsMessage(state({ failed: true }))).toBe("A nap olvasmányai nem érhetők el.");
   });
 
   it("stays silent when a failure leaves an earlier day painted", () => {
     expect(readingsMessage(state({ shown: day("2026-12-11"), failed: true }))).toBeNull();
+  });
+});
+
+describe("chosen days — selecting and loading", () => {
+  const TODAY = "2026-12-11";
+  const CHOSEN = "2026-12-25";
+  const chosenDay = day(CHOSEN, "Jn 1,1-18");
+  const todayDay = day(TODAY);
+
+  const chosenState = (now = 1_000): DayState => {
+    const base = startDayState(TODAY, todayDay);
+    return nextDayState(base, { type: "choose", key: CHOSEN, now }).state;
+  };
+
+  it("immediately shows the chosen day's key, clears the old day and says it is loading", () => {
+    const base = startDayState(TODAY, todayDay);
+    const { state, fetch, fetchChosen } = nextDayState(base, {
+      type: "choose",
+      key: CHOSEN,
+      now: 2_000,
+    });
+
+    expect(fetch).toBe(false);
+    expect(fetchChosen).toBe(true);
+    expect(chosenDayKey(state)).toBe(CHOSEN);
+    expect(displayedDayKey(state)).toBe(CHOSEN);
+    expect(displayedDay(state)).toBeNull();
+    expect(state.chosen.status).toBe("loading");
+    expect(state.shown).toBe(todayDay);
+    expect(readingsMessage(state)).toBe(READINGS_LOADING);
+  });
+
+  it("paints the chosen day once it loads, caches it and keeps today's day", () => {
+    const loading = chosenState();
+    const loaded = nextDayState(loading, {
+      type: "loaded",
+      day: chosenDay,
+      now: 3_000,
+      source: "chosen",
+    });
+
+    expect(loaded.fetch).toBe(false);
+    expect(loaded.fetchChosen).toBe(false);
+    expect(displayedDay(loaded.state)).toBe(chosenDay);
+    expect(displayedDayKey(loaded.state)).toBe(CHOSEN);
+    expect(loaded.state.shown).toBe(todayDay);
+    expect(loaded.state.sessionCache[CHOSEN]).toBe(chosenDay);
+    expect(readingsMessage(loaded.state)).toBeNull();
+  });
+
+  it("shows the day-neutral unavailable line for a failed, empty or malformed chosen day", () => {
+    const failed = nextDayState(chosenState(), {
+      type: "failed",
+      key: CHOSEN,
+      now: 3_000,
+      source: "chosen",
+    });
+    expect(displayedDayKey(failed.state)).toBe(CHOSEN);
+    expect(displayedDay(failed.state)).toBeNull();
+    expect(readingsMessage(failed.state)).toBe("A nap olvasmányai nem érhetők el.");
+
+    const empty: Day = { key: CHOSEN, penance: 0, readings: [] };
+    const emptyLoaded = nextDayState(chosenState(), {
+      type: "loaded",
+      day: empty,
+      now: 3_000,
+      source: "chosen",
+    });
+    expect(displayedDayKey(emptyLoaded.state)).toBe(CHOSEN);
+    expect(readingsMessage(emptyLoaded.state)).toBe("A nap olvasmányai nem érhetők el.");
+  });
+
+  it("serves a revisited chosen day from session memory without fetching again", () => {
+    const loaded = nextDayState(chosenState(), {
+      type: "loaded",
+      day: chosenDay,
+      now: 3_000,
+      source: "chosen",
+    }).state;
+    const backToToday = nextDayState(loaded, { type: "choose", key: TODAY, now: 4_000 }).state;
+    expect(chosenDayKey(backToToday)).toBeNull();
+    expect(displayedDayKey(backToToday)).toBe(TODAY);
+
+    const again = nextDayState(backToToday, { type: "choose", key: CHOSEN, now: 5_000 });
+    expect(again.fetchChosen).toBe(false);
+    expect(displayedDay(again.state)).toBe(chosenDay);
+    expect(readingsMessage(again.state)).toBeNull();
+  });
+
+  it("ignores choosing a day outside the published range", () => {
+    for (const key of ["2024-12-31", "2028-01-01"]) {
+      const result = nextDayState(startDayState(TODAY), { type: "choose", key, now: 1_000 });
+      expect(result.fetch).toBe(false);
+      expect(result.fetchChosen).toBe(false);
+      expect(chosenDayKey(result.state)).toBeNull();
+    }
+  });
+
+  it("lets `ma` return to today even outside the published range", () => {
+    const afterRange = "2028-01-02";
+    const state: DayState = {
+      ...startDayState(afterRange),
+      chosen: { key: "2027-12-31", status: "loaded", day: day("2027-12-31"), lastAttemptAt: 1_000 },
+      sessionCache: { "2027-12-31": day("2027-12-31") },
+    };
+    const result = nextDayState(state, { type: "choose", key: afterRange, now: 2_000 });
+    expect(chosenDayKey(result.state)).toBeNull();
+    expect(displayedDayKey(result.state)).toBe(afterRange);
+  });
+});
+
+describe("chosen days — latest selection wins", () => {
+  const TODAY = "2026-12-11";
+  const A = "2026-12-24";
+  const B = "2026-12-25";
+  const dayA = day(A, "A nap evangéliuma");
+  const dayB = day(B, "B nap evangéliuma");
+
+  it("never paints a slower earlier response over the latest selection, but caches it", () => {
+    const selectedA = nextDayState(startDayState(TODAY), { type: "choose", key: A, now: 1_000 });
+    const selectedB = nextDayState(selectedA.state, { type: "choose", key: B, now: 2_000 });
+    expect(selectedB.fetchChosen).toBe(true);
+
+    // A arrives late, after B was selected: cache only, never paint.
+    const lateA = nextDayState(selectedB.state, {
+      type: "loaded",
+      day: dayA,
+      now: 3_000,
+      source: "chosen",
+    });
+    expect(chosenDayKey(lateA.state)).toBe(B);
+    expect(displayedDay(lateA.state)).toBeNull();
+    expect(readingsMessage(lateA.state)).toBe(READINGS_LOADING);
+    expect(lateA.state.sessionCache[A]).toBe(dayA);
+
+    const loadedB = nextDayState(lateA.state, {
+      type: "loaded",
+      day: dayB,
+      now: 4_000,
+      source: "chosen",
+    });
+    expect(displayedDay(loadedB.state)).toBe(dayB);
+    expect(readingsMessage(loadedB.state)).toBeNull();
+
+    // Selecting A again is instant from the cache filled by the superseded response.
+    const backToA = nextDayState(loadedB.state, { type: "choose", key: A, now: 5_000 });
+    expect(backToA.fetchChosen).toBe(false);
+    expect(displayedDay(backToA.state)).toBe(dayA);
+  });
+
+  it("ignores a failure for a superseded chosen day", () => {
+    const selectedA = nextDayState(startDayState(TODAY), { type: "choose", key: A, now: 1_000 });
+    const selectedB = nextDayState(selectedA.state, { type: "choose", key: B, now: 2_000 });
+    const lateFail = nextDayState(selectedB.state, {
+      type: "failed",
+      key: A,
+      now: 3_000,
+      source: "chosen",
+    });
+    expect(lateFail.state).toBe(selectedB.state);
+    expect(lateFail.state.chosen.status).toBe("loading");
+  });
+});
+
+describe("chosen days — retries and today's background policy", () => {
+  const TODAY = "2026-12-11";
+  const CHOSEN = "2026-12-25";
+  const chosenDay = day(CHOSEN);
+
+  function failedChosen(now = 2_000): DayState {
+    const base: DayState = {
+      ...startDayState(TODAY),
+      attemptedKey: TODAY,
+      lastAttemptAt: 500,
+    };
+    const loading = nextDayState(base, {
+      type: "choose",
+      key: CHOSEN,
+      now: 1_000,
+    }).state;
+    return nextDayState(loading, { type: "failed", key: CHOSEN, now, source: "chosen" }).state;
+  }
+
+  it("retries a failed chosen day hourly while it is shown", () => {
+    const failed = failedChosen(2_000);
+    const early = nextDayState(failed, {
+      type: "tick",
+      key: TODAY,
+      now: 2_000 + HOUR_MS - 1,
+    });
+    expect(early.fetchChosen).toBe(false);
+    expect(early.state).toBe(failed);
+
+    const due = nextDayState(failed, { type: "tick", key: TODAY, now: 2_000 + HOUR_MS });
+    expect(due.fetchChosen).toBe(true);
+    expect(due.state.chosen.status).toBe("failed");
+    expect(due.state.chosen.lastAttemptAt).toBe(2_000 + HOUR_MS);
+  });
+
+  it("retries immediately on a new selection of a failed day", () => {
+    const failed = failedChosen(2_000);
+    const again = nextDayState(failed, { type: "choose", key: CHOSEN, now: 3_000 });
+    expect(again.fetchChosen).toBe(true);
+    expect(again.state.chosen.status).toBe("loading");
+
+    const other = nextDayState(failed, { type: "choose", key: "2026-12-26", now: 3_000 });
+    expect(other.fetchChosen).toBe(true);
+    expect(chosenDayKey(other.state)).toBe("2026-12-26");
+  });
+
+  it("retries a failed chosen day immediately on a same-day foreground return", () => {
+    const failed = failedChosen(2_000);
+    const sameDay = nextDayState(failed, { type: "visible", key: TODAY, now: 3_000 });
+    expect(sameDay.fetch).toBe(true);
+    expect(sameDay.fetchChosen).toBe(true);
+    expect(sameDay.state.chosen.lastAttemptAt).toBe(3_000);
+    // The unavailable line stays while the retry is in flight.
+    expect(sameDay.state.chosen.status).toBe("failed");
+
+    const newDay = nextDayState(failed, { type: "visible", key: "2026-12-12", now: 3_000 });
+    expect(newDay.fetch).toBe(true);
+    expect(newDay.fetchChosen).toBe(false);
+    expect(chosenDayKey(newDay.state)).toBeNull();
+  });
+
+  it("keeps fetching and storing today's day while a chosen day is shown", () => {
+    const chosen = nextDayState(
+      nextDayState(startDayState(TODAY), { type: "choose", key: CHOSEN, now: 1_000 }).state,
+      { type: "loaded", day: chosenDay, now: 2_000, source: "chosen" },
+    ).state;
+
+    const midnight = nextDayState(chosen, {
+      type: "tick",
+      key: "2026-12-12",
+      now: 3_000,
+    });
+    expect(midnight.fetch).toBe(true);
+    expect(midnight.fetchChosen).toBe(false);
+    expect(displayedDayKey(midnight.state)).toBe(CHOSEN);
+    expect(displayedDay(midnight.state)).toBe(chosenDay);
+    expect(midnight.state.key).toBe("2026-12-12");
+
+    const tomorrow = day("2026-12-12");
+    const loaded = nextDayState(midnight.state, {
+      type: "loaded",
+      day: tomorrow,
+      now: 4_000,
+      source: "today",
+    });
+    expect(loaded.state.shown).toBe(tomorrow);
+    expect(displayedDayKey(loaded.state)).toBe(CHOSEN);
+    expect(displayedDay(loaded.state)).toBe(chosenDay);
+
+    const failedToday = nextDayState(midnight.state, {
+      type: "failed",
+      key: "2026-12-12",
+      now: 4_000,
+      source: "today",
+    });
+    const retry = nextDayState(failedToday.state, {
+      type: "tick",
+      key: "2026-12-12",
+      now: 4_000 + HOUR_MS,
+    });
+    expect(retry.fetch).toBe(true);
+    expect(displayedDayKey(retry.state)).toBe(CHOSEN);
+  });
+
+  it("keeps chosen days in session memory only: a fresh launch has none", () => {
+    const loaded = nextDayState(
+      nextDayState(startDayState(TODAY), { type: "choose", key: CHOSEN, now: 1_000 }).state,
+      { type: "loaded", day: chosenDay, now: 2_000, source: "chosen" },
+    ).state;
+    expect(loaded.sessionCache[CHOSEN]).toBe(chosenDay);
+
+    const relaunched = startDayState("2026-12-12", day("2026-12-11"));
+    expect(relaunched.chosen.key).toBeNull();
+    expect(relaunched.sessionCache).toEqual({});
+    expect(displayedDayKey(relaunched)).toBe("2026-12-11");
+  });
+});
+
+describe("chosen days — midnight collapse and foreground lifecycle", () => {
+  const TODAY = "2026-12-11";
+  const CHOSEN = "2026-12-25";
+  const todayDay = day(TODAY, "ma evangéliuma");
+  const chosenDay = day(CHOSEN, "karácsony evangéliuma");
+
+  function loadedChosen(key = CHOSEN, chosen = chosenDay): DayState {
+    const loading = nextDayState(startDayState(TODAY, todayDay), {
+      type: "choose",
+      key,
+      now: 1_000,
+    }).state;
+    return nextDayState(loading, {
+      type: "loaded",
+      day: chosen,
+      now: 2_000,
+      source: "chosen",
+    }).state;
+  }
+
+  it("keeps the chosen day and its day object across midnight while another day is today", () => {
+    const state = loadedChosen();
+    const midnight = nextDayState(state, { type: "tick", key: "2026-12-12", now: 3_000 });
+
+    expect(midnight.fetch).toBe(true);
+    expect(chosenDayKey(midnight.state)).toBe(CHOSEN);
+    expect(midnight.state.chosen.day).toBe(chosenDay);
+    expect(displayedDay(midnight.state)).toBe(chosenDay);
+
+    const tomorrow = day("2026-12-12", "szombat evangéliuma");
+    const loadedToday = nextDayState(midnight.state, {
+      type: "loaded",
+      day: tomorrow,
+      now: 4_000,
+      source: "today",
+    });
+    expect(loadedToday.state.shown).toBe(tomorrow);
+    expect(chosenDayKey(loadedToday.state)).toBe(CHOSEN);
+    expect(loadedToday.state.chosen.day).toBe(chosenDay);
+    expect(displayedDay(loadedToday.state)).toBe(chosenDay);
+    expect(displayedDayKey(loadedToday.state)).toBe(CHOSEN);
+  });
+
+  it("collapses a loaded chosen day into today when midnight makes it today", () => {
+    const state = loadedChosen("2026-12-12", day("2026-12-12", "holnap evangéliuma"));
+    const midnight = nextDayState(state, { type: "tick", key: "2026-12-12", now: 3_000 });
+
+    expect(midnight.fetch).toBe(true);
+    expect(midnight.fetchChosen).toBe(false);
+    expect(midnight.state.key).toBe("2026-12-12");
+    expect(chosenDayKey(midnight.state)).toBeNull();
+    expect(midnight.state.chosen.status).toBe("idle");
+    // The day the reader was already reading stays painted as today's day,
+    // and today's midnight fetch still runs to refresh it.
+    expect(displayedDayKey(midnight.state)).toBe("2026-12-12");
+    expect(displayedDay(midnight.state)?.key).toBe("2026-12-12");
+    expect(displayedDay(midnight.state)?.readings[0]?.ref).toBe("holnap evangéliuma");
+    expect(midnight.state.shown?.key).toBe("2026-12-12");
+    expect(readingsMessage(midnight.state)).toBeNull();
+  });
+
+  it("collapses a loading or failed chosen day into today without leaving a chosen state", () => {
+    const loading = nextDayState(startDayState(TODAY, todayDay), {
+      type: "choose",
+      key: "2026-12-12",
+      now: 1_000,
+    }).state;
+    const failed = nextDayState(loading, {
+      type: "failed",
+      key: "2026-12-12",
+      now: 2_000,
+      source: "chosen",
+    }).state;
+
+    for (const state of [loading, failed]) {
+      const midnight = nextDayState(state, { type: "tick", key: "2026-12-12", now: 3_000 });
+      expect(chosenDayKey(midnight.state)).toBeNull();
+      expect(midnight.state.chosen.status).toBe("idle");
+      expect(midnight.fetch).toBe(true);
+      expect(midnight.fetchChosen).toBe(false);
+      // Today's own policy keeps the old day painted until the new day lands.
+      expect(midnight.state.shown).toBe(todayDay);
+      expect(displayedDay(midnight.state)).toBe(todayDay);
+    }
+  });
+
+  it("keeps the chosen day on a same-day foreground return", () => {
+    const state = loadedChosen();
+    const sameDay = nextDayState(state, { type: "visible", key: TODAY, now: 3_000 });
+
+    expect(sameDay.fetch).toBe(true);
+    expect(sameDay.fetchChosen).toBe(false);
+    expect(chosenDayKey(sameDay.state)).toBe(CHOSEN);
+    expect(sameDay.state.chosen.day).toBe(chosenDay);
+    expect(displayedDay(sameDay.state)).toBe(chosenDay);
+    expect(displayedDayKey(sameDay.state)).toBe(CHOSEN);
+  });
+
+  it("drops the chosen day on a new-day foreground return without painting or refetching it", () => {
+    const state = loadedChosen();
+    const newDay = nextDayState(state, { type: "visible", key: "2026-12-12", now: 3_000 });
+
+    expect(newDay.fetch).toBe(true);
+    expect(newDay.fetchChosen).toBe(false);
+    expect(newDay.state.key).toBe("2026-12-12");
+    expect(chosenDayKey(newDay.state)).toBeNull();
+    expect(newDay.state.chosen.status).toBe("idle");
+    // The dropped chosen day is not what the clock paints; today's own old day
+    // stays until the new day lands, exactly as today's midnight policy.
+    expect(displayedDay(newDay.state)).toBe(todayDay);
+    expect(displayedDayKey(newDay.state)).toBe(TODAY);
+  });
+
+  it("clears the chosen day when `ma` returns to today after a failed midnight", () => {
+    const state = loadedChosen();
+    const midnight = nextDayState(state, { type: "tick", key: "2026-12-12", now: 3_000 }).state;
+    const failedToday = nextDayState(midnight, {
+      type: "failed",
+      key: "2026-12-12",
+      now: 3_500,
+      source: "today",
+    }).state;
+    expect(chosenDayKey(failedToday)).toBe(CHOSEN);
+
+    const home = nextDayState(failedToday, { type: "choose", key: "2026-12-12", now: 4_000 });
+    expect(chosenDayKey(home.state)).toBeNull();
+    expect(displayedDayKey(home.state)).toBe(TODAY);
+    expect(displayedDay(home.state)).toBe(todayDay);
+  });
+
+  it("drops a chosen day even when the new day equals its key; it is today's fetch, not chosen", () => {
+    const chosen = day("2026-12-12", "holnap evangéliuma");
+    const state = loadedChosen("2026-12-12", chosen);
+    const newDay = nextDayState(state, { type: "visible", key: "2026-12-12", now: 3_000 });
+
+    expect(newDay.fetch).toBe(true);
+    expect(newDay.fetchChosen).toBe(false);
+    expect(chosenDayKey(newDay.state)).toBeNull();
+    expect(displayedDay(newDay.state)).toBe(todayDay);
+  });
+
+  it("drops the chosen day on a new-day foreground return even if a hidden tick already advanced today", () => {
+    const state = loadedChosen();
+    const hiddenTick = nextDayState(state, { type: "tick", key: "2026-12-12", now: 2_000 }).state;
+    expect(chosenDayKey(hiddenTick)).toBe(CHOSEN);
+
+    const returned = nextDayState(hiddenTick, {
+      type: "visible",
+      key: "2026-12-12",
+      now: 3_000,
+      observedKey: TODAY,
+    });
+
+    expect(returned.fetch).toBe(true);
+    expect(returned.fetchChosen).toBe(false);
+    expect(chosenDayKey(returned.state)).toBeNull();
+    expect(displayedDay(returned.state)).toBe(todayDay);
+  });
+
+  it("keeps the chosen day on a same-day return against the last observed day", () => {
+    const state = loadedChosen();
+    const sameDay = nextDayState(state, {
+      type: "visible",
+      key: TODAY,
+      now: 3_000,
+      observedKey: TODAY,
+    });
+
+    expect(sameDay.fetchChosen).toBe(false);
+    expect(chosenDayKey(sameDay.state)).toBe(CHOSEN);
+    expect(displayedDay(sameDay.state)).toBe(chosenDay);
   });
 });
 

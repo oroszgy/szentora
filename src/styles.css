@@ -524,6 +524,191 @@ body {
   background: #26262b;
 }
 
+/*
+ * The day sheet's dark calendar (ADR-0014): a Monday-first Hungarian month grid
+ * with 44 px day cells, today dot, selected fill, month arrows and a
+ * previous/next day row. It lives in the same sheet host above the dim layer.
+ */
+.calendar-sheet {
+  max-height: calc(100dvh - env(safe-area-inset-top) - 0.75rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.calendar-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.calendar-sheet-head .sheet-label {
+  margin-bottom: 0;
+}
+
+.calendar-today {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.calendar-today:disabled {
+  opacity: 0.35;
+  text-decoration: none;
+  cursor: default;
+}
+
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.calendar-month-nav {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid #34343a;
+  border-radius: 999px;
+  background: #1d1d21;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.calendar-month-nav:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.calendar-title {
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.calendar-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin: 0.2rem 0 0.15rem;
+  color: var(--quiet);
+  font-size: 0.68rem;
+  text-align: center;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.15rem;
+}
+
+.calendar-empty {
+  min-height: 44px;
+}
+
+.calendar-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.calendar-day:disabled {
+  opacity: 0.18;
+  cursor: default;
+}
+
+.calendar-day.is-selected {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.calendar-day.is-today::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+/* On the selected fill the dot flips to the fill's contrast colour. */
+.calendar-day.is-today.is-selected::after {
+  background: var(--bg);
+}
+
+.calendar-step-row {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.8rem;
+}
+
+.calendar-step {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid #34343a;
+  border-radius: 0.75rem;
+  background: #1d1d21;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.calendar-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.calendar-month-nav:active:not(:disabled),
+.calendar-step:active:not(:disabled),
+.calendar-today:active:not(:disabled) {
+  background: #26262b;
+}
+
+.calendar-today:active:not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+
+.calendar-today:focus-visible,
+.calendar-month-nav:focus-visible,
+.calendar-day:focus-visible,
+.calendar-step:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 #clock {
   margin: 0;
   font-size: clamp(4rem, 32vw, 12rem);

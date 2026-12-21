@@ -9,7 +9,9 @@
  * The long press cannot be noticed by movement alone, so the shell starts a
  * LONG_PRESS_MS timer on `down` and delivers `hold(now)` when it fires. `hold`
  * ignores a press that already moved or that did not start on a long-press
- * surface (the clock's date, or the reading pane's strip).
+ * surface (the clock's date, or the reading pane's strip). Every press carries
+ * its start target so the date can answer a tap and own the long press without
+ * changing the dim/swipe rules of the surface it sits on (#28).
  *
  * One press follows one axis and keeps it: once a horizontal drag is
  * recognised it can never dim, and once a vertical drag is recognised it can
@@ -34,6 +36,7 @@
  *             wing: left to the feed, right to the pane (#15)
  *   longPress opens the settings sheet (#7)
  *   tap       the shell opens the reading line the press started on (#15)
+ *   dateTap   the shell opens the day sheet (#28)
  *   doubleTap the shell toggles the night step
  *
  * On release the reducer reports the gesture's final `dim` or `swipe` intent
@@ -57,6 +60,55 @@ export const LONG_PRESS_MS = 600;
 /** The longest gap between two taps that still counts as a double tap. */
 export const DOUBLE_TAP_MS = 300;
 
+/** The smallest comfortable tap target around the date text (ADR-0014). */
+export const DATE_HIT_MIN_PX = 44;
+
+/** A screen-space rectangle, in CSS pixels. */
+export type HitBox = { left: number; top: number; right: number; bottom: number };
+
+/** The edges of the date's siblings that bound its hidden tap target. */
+export type DateHitBounds = {
+  /** Bottom edge of the neighbour above the date (the time), or null if none. */
+  aboveBottom: number | null;
+  /** Top edge of the neighbour below (penance line or references), or null if none. */
+  belowTop: number | null;
+};
+
+/**
+ * The date's hidden hit box (ADR-0014): the rendered date text box — wrapped
+ * lines included — expanded toward at least DATE_HIT_MIN_PX in each dimension,
+ * centred on the text, then clamped to the gap between the time above and the
+ * penance line or references below. So the time, the penance line and the
+ * references are never part of the date target; when the gap is shorter than
+ * the minimum, the box fills that gap, as close to 44×44 pt as the layout
+ * allows.
+ */
+export function dateHitBox(
+  rect: HitBox,
+  bounds: DateHitBounds = { aboveBottom: null, belowTop: null },
+  minSize = DATE_HIT_MIN_PX,
+): HitBox {
+  const width = Math.max(rect.right - rect.left, minSize);
+  const height = Math.max(rect.bottom - rect.top, minSize);
+  const centerX = (rect.left + rect.right) / 2;
+  const centerY = (rect.top + rect.bottom) / 2;
+  let top = centerY - height / 2;
+  let bottom = centerY + height / 2;
+  if (bounds.aboveBottom !== null) top = Math.max(top, Math.min(bounds.aboveBottom, rect.top));
+  if (bounds.belowTop !== null) bottom = Math.min(bottom, Math.max(bounds.belowTop, rect.bottom));
+  return {
+    left: centerX - width / 2,
+    right: centerX + width / 2,
+    top,
+    bottom,
+  };
+}
+
+/** Whether a pointer position lies inside a hit box. */
+export function hitBoxContains(box: HitBox, x: number, y: number): boolean {
+  return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+}
+
 /** The stretch of a drag the release speed is measured over (ADR-0012). */
 export const VELOCITY_WINDOW_MS = 100;
 
@@ -68,7 +120,16 @@ export type GestureIntent =
   | { type: "swipe"; dx: number; velocity: number }
   | { type: "longPress" }
   | { type: "tap" }
+  | { type: "dateTap" }
   | { type: "doubleTap" };
+
+/** The surface or element a press started on. */
+export type GestureStartTarget = "clock" | "date" | "strip" | "body" | "band";
+
+/** Whether a press starting on this target owns the 600 ms settings long press. */
+export function isLongPressSurface(target: GestureStartTarget): boolean {
+  return target === "date" || target === "strip";
+}
 
 /** `held` is a press whose long press already fired; release is then silent. */
 export type GesturePhase = "idle" | "pressed" | "held" | "dim" | "swipe";
@@ -88,11 +149,8 @@ export type GestureState = {
   /** Horizontal delta of the current press, in px (negative is leftwards). */
   dx: number;
   downAt: number;
-  /**
-   * Whether the press began on a long-press surface: the clock's date or the
-   * reading pane's strip (#11).
-   */
-  onDate: boolean;
+  /** Where this press started: the clock page or its date, or a wing's surface (#11, #28). */
+  startTarget: GestureStartTarget;
   /** Whether a vertical drag may dim; the reading body and the feed's band never dim (ADR-0011). */
   dimAllowed: boolean;
   /** Release time of the last unpaired tap, for double-tap pairing. */
@@ -119,7 +177,7 @@ export function initialGestureState(viewportWidth: number, viewportHeight: numbe
     level: 0,
     dx: 0,
     downAt: 0,
-    onDate: false,
+    startTarget: "clock",
     dimAllowed: true,
     lastTapUpAt: null,
     samples: [],
@@ -132,7 +190,7 @@ export function down(
   startX: number,
   startY: number,
   startLevel: number,
-  onDate: boolean,
+  startTarget: GestureStartTarget,
   now: number,
   dimAllowed = true,
 ): GestureResult {
@@ -147,7 +205,7 @@ export function down(
       level,
       dx: 0,
       downAt: now,
-      onDate,
+      startTarget,
       dimAllowed,
       samples: [{ dx: 0, at: now }],
     },
@@ -227,11 +285,20 @@ export function move(state: GestureState, x: number, y: number, now: number): Ge
 /**
  * The finger lifted. A press that never moved is a tap, or the second half of a
  * double tap when the previous tap's release was at most DOUBLE_TAP_MS ago.
- * A dim or swipe drag reports its final intent, the swipe carrying the speed
- * the track needs to decide where its throw lands (ADR-0012).
+ * A still press on the date is a date tap instead: it never pairs into a double
+ * tap and forgets any pending pairing, so a date press cannot toggle the night
+ * step with a clock tap (#28). A dim or swipe drag reports its final intent,
+ * the swipe carrying the speed the track needs to decide where its throw lands
+ * (ADR-0012).
  */
 export function up(state: GestureState, now: number): GestureResult {
   if (state.phase === "pressed") {
+    if (state.startTarget === "date") {
+      return {
+        state: { ...state, phase: "idle", lastTapUpAt: null, samples: [] },
+        intent: { type: "dateTap" },
+      };
+    }
     const previousTap = state.lastTapUpAt;
     if (previousTap !== null && now - previousTap <= DOUBLE_TAP_MS) {
       return {
@@ -268,7 +335,9 @@ export function up(state: GestureState, now: number): GestureResult {
  * passed. A held press is not a tap, so release produces nothing.
  */
 export function hold(state: GestureState, now: number): GestureResult {
-  if (state.phase !== "pressed" || !state.onDate) return { state, intent: null };
+  if (state.phase !== "pressed" || !isLongPressSurface(state.startTarget)) {
+    return { state, intent: null };
+  }
   if (now - state.downAt < LONG_PRESS_MS) return { state, intent: null };
   return {
     state: { ...state, phase: "held", lastTapUpAt: null, samples: [] },
