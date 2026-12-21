@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   AXIS_LEAD_PX,
+  DATE_HIT_MIN_PX,
   DOUBLE_TAP_MS,
   LONG_PRESS_MS,
   MOVE_THRESHOLD_PX,
   VELOCITY_WINDOW_MS,
   cancel,
+  dateHitBox,
   down,
+  hitBoxContains,
   hold,
   initialGestureState,
   move,
@@ -53,6 +56,31 @@ describe("the constants", () => {
     expect(LONG_PRESS_MS).toBe(600);
     expect(DOUBLE_TAP_MS).toBe(300);
     expect(VELOCITY_WINDOW_MS).toBe(100);
+  });
+});
+
+describe("the date hit box", () => {
+  it("expands a small date box to at least 44 by 44, centred on the text", () => {
+    const box = dateHitBox({ left: 100, top: 200, right: 220, bottom: 218 });
+    expect(DATE_HIT_MIN_PX).toBe(44);
+    expect(box.left).toBeCloseTo(160 - 60);
+    expect(box.right).toBeCloseTo(160 + 60);
+    expect(box.top).toBeCloseTo(209 - 22);
+    expect(box.bottom).toBeCloseTo(209 + 22);
+    expect(box.bottom - box.top).toBeGreaterThanOrEqual(44);
+  });
+
+  it("keeps a wrapped multi-line date's taller box as it is", () => {
+    const box = dateHitBox({ left: 20, top: 100, right: 380, bottom: 150 });
+    expect(box).toEqual({ left: 20, top: 100, right: 380, bottom: 150 });
+  });
+
+  it("contains points inside the expanded box and rejects points outside", () => {
+    const box = dateHitBox({ left: 100, top: 200, right: 140, bottom: 210 });
+    expect(hitBoxContains(box, 120, 205)).toBe(true);
+    expect(hitBoxContains(box, 120, box.top)).toBe(true);
+    expect(hitBoxContains(box, 120, box.top - 1)).toBe(false);
+    expect(hitBoxContains(box, 120, box.bottom + 1)).toBe(false);
   });
 });
 
