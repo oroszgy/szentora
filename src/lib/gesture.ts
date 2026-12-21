@@ -9,7 +9,9 @@
  * The long press cannot be noticed by movement alone, so the shell starts a
  * LONG_PRESS_MS timer on `down` and delivers `hold(now)` when it fires. `hold`
  * ignores a press that already moved or that did not start on a long-press
- * surface (the clock's date, or the reading pane's strip).
+ * surface (the clock's date, or the reading pane's strip). Every press carries
+ * its start target so the date can answer a tap and own the long press without
+ * changing the dim/swipe rules of the surface it sits on (#28).
  *
  * One press follows one axis and keeps it: once a horizontal drag is
  * recognised it can never dim, and once a vertical drag is recognised it can
@@ -34,6 +36,7 @@
  *             wing: left to the feed, right to the pane (#15)
  *   longPress opens the settings sheet (#7)
  *   tap       the shell opens the reading line the press started on (#15)
+ *   dateTap   the shell opens the day sheet (#28)
  *   doubleTap the shell toggles the night step
  *
  * On release the reducer reports the gesture's final `dim` or `swipe` intent
@@ -68,7 +71,11 @@ export type GestureIntent =
   | { type: "swipe"; dx: number; velocity: number }
   | { type: "longPress" }
   | { type: "tap" }
+  | { type: "dateTap" }
   | { type: "doubleTap" };
+
+/** The surface or element a press started on. */
+export type GestureStartTarget = "clock" | "date" | "strip" | "body" | "band";
 
 /** `held` is a press whose long press already fired; release is then silent. */
 export type GesturePhase = "idle" | "pressed" | "held" | "dim" | "swipe";
@@ -88,11 +95,8 @@ export type GestureState = {
   /** Horizontal delta of the current press, in px (negative is leftwards). */
   dx: number;
   downAt: number;
-  /**
-   * Whether the press began on a long-press surface: the clock's date or the
-   * reading pane's strip (#11).
-   */
-  onDate: boolean;
+  /** Where this press started: the clock page or its date, or a wing's surface (#11, #28). */
+  startTarget: GestureStartTarget;
   /** Whether a vertical drag may dim; the reading body and the feed's band never dim (ADR-0011). */
   dimAllowed: boolean;
   /** Release time of the last unpaired tap, for double-tap pairing. */
@@ -119,7 +123,7 @@ export function initialGestureState(viewportWidth: number, viewportHeight: numbe
     level: 0,
     dx: 0,
     downAt: 0,
-    onDate: false,
+    startTarget: "clock",
     dimAllowed: true,
     lastTapUpAt: null,
     samples: [],
@@ -132,7 +136,7 @@ export function down(
   startX: number,
   startY: number,
   startLevel: number,
-  onDate: boolean,
+  startTarget: GestureStartTarget,
   now: number,
   dimAllowed = true,
 ): GestureResult {
@@ -147,7 +151,7 @@ export function down(
       level,
       dx: 0,
       downAt: now,
-      onDate,
+      startTarget,
       dimAllowed,
       samples: [{ dx: 0, at: now }],
     },
@@ -227,11 +231,20 @@ export function move(state: GestureState, x: number, y: number, now: number): Ge
 /**
  * The finger lifted. A press that never moved is a tap, or the second half of a
  * double tap when the previous tap's release was at most DOUBLE_TAP_MS ago.
- * A dim or swipe drag reports its final intent, the swipe carrying the speed
- * the track needs to decide where its throw lands (ADR-0012).
+ * A still press on the date is a date tap instead: it never pairs into a double
+ * tap and forgets any pending pairing, so a date press cannot toggle the night
+ * step with a clock tap (#28). A dim or swipe drag reports its final intent,
+ * the swipe carrying the speed the track needs to decide where its throw lands
+ * (ADR-0012).
  */
 export function up(state: GestureState, now: number): GestureResult {
   if (state.phase === "pressed") {
+    if (state.startTarget === "date") {
+      return {
+        state: { ...state, phase: "idle", lastTapUpAt: null, samples: [] },
+        intent: { type: "dateTap" },
+      };
+    }
     const previousTap = state.lastTapUpAt;
     if (previousTap !== null && now - previousTap <= DOUBLE_TAP_MS) {
       return {
@@ -268,7 +281,8 @@ export function up(state: GestureState, now: number): GestureResult {
  * passed. A held press is not a tap, so release produces nothing.
  */
 export function hold(state: GestureState, now: number): GestureResult {
-  if (state.phase !== "pressed" || !state.onDate) return { state, intent: null };
+  const longPressSurface = state.startTarget === "date" || state.startTarget === "strip";
+  if (state.phase !== "pressed" || !longPressSurface) return { state, intent: null };
   if (now - state.downAt < LONG_PRESS_MS) return { state, intent: null };
   return {
     state: { ...state, phase: "held", lastTapUpAt: null, samples: [] },
